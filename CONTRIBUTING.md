@@ -58,7 +58,7 @@ CI（`.github/workflows/ci.yml`）严格按顺序跑以下六项，发往 `main`
 
 - 代码标识符与注释使用**英文**；用户可见文案走 `strings.xml`，需同时添加全部 9 种语言（默认中文 + en/ja/ko/de/es/fr/pt/ru）。无法提供全部译文时，请至少给出 zh + en 并在 PR 中注明。
 - 架构数据流：`Composable → ViewModel → domain 仓库接口 → data 实现 → Room DAO`。模块依赖方向只允许 `feature:* → core/domain`、`data → core/domain`、`app → 全部`；`:domain` 不得引入 app / Room / Compose / Hilt 任何依赖。
-- 项目**有意不给 ViewModel 写单测**：业务规则应抽取为纯函数/纯类放入 `:core` 或 `:feature:*`，在那里测试。
+- ViewModel 原则上保持薄：业务规则应抽取为纯函数/纯类放入 `:core` 或 `:feature:*` 并测试；确有异步交互需要验证时（如 `SearchViewModelTest`）也可直接为 ViewModel 补测。
 - Room schema 变更（当前 version 7）必须**手写迁移**，项目没有 `fallbackToDestructiveMigration()`。
 - 不新增 `!!`。
 - 逐条行为陷阱（FTS、进度单位、窗口 inset 等）见 `AGENTS.md`，动手前值得一读。
@@ -142,7 +142,7 @@ Run the full set locally before opening the PR. The two most common traps:
 
 - Code identifiers and comments are **English**. User-facing strings live in `strings.xml` and must be added to **all 9 locales** (Chinese default plus en/ja/ko/de/es/fr/pt/ru). If you cannot provide every translation, add zh + en and say so in the PR.
 - Architecture data flow: `Composable → ViewModel → domain repository interface → data impl → Room DAO`. Allowed dependency direction: `feature:* → core/domain`, `data → core/domain`, `app → everything`; `:domain` must stay free of app/Room/Compose/Hilt.
-- ViewModels are **deliberately not unit-tested**: extract business rules into pure classes in `:core` or `:feature:*` and test those instead.
+- Keep ViewModels thin: extract business rules into pure classes in `:core` or `:feature:*` and test those; ViewModel tests are acceptable where async interaction needs coverage (see `SearchViewModelTest`).
 - Room schema changes (currently version 7) require **hand-written migrations** — there is no `fallbackToDestructiveMigration()`.
 - Do not introduce new `!!`.
 - `AGENTS.md` documents the behavioral pitfalls one by one (FTS, progress units, window insets, …); it is worth reading before you start.

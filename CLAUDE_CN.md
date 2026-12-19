@@ -44,7 +44,7 @@ FlowReader（心流阅读）是离线优先的 Android 电子书阅读器：Jetp
 
 - **ktlint 跳过 `:app`。** 根 `build.gradle.kts` 的 `subprojects` 块对除 `:app` 以外的每个模块启用 ktlint。`:app` 模块的 Kotlin 只受 `verifyKotlinStyle` 内那道空白字符门禁约束——仓库里任何 `.kt`/`.kts` 文件出现 Tab 或行尾空格，都会让整个构建失败。`.editorconfig` 规定：4 空格缩进、LF 换行、140 字符行宽、`android_studio` ktlint 风格。
 
-- **`coverageSummary` 是文件数量比，不是行覆盖率。** 分子：`app`/`core`/`feature:*`/`domain` 四个测试源集里的测试文件。分母：app 的 `data/repository/*Repository*.kt` + app 的 `ui/screens/**/*ViewModel.kt` + feature 的 `*ViewModel.kt` + **`:core` 的全部主源文件** + `domain/repository/*.kt` + `domain/model/*.kt`。当前 58/68 = 85.3%（21 个 app + 15 个 core + 4 个 feature + 18 个 domain 测试）。注意 `AppShellViewModel` 在 `ui/` 而非 `ui/screens/`，不在分母里；`:feature:*` 的 main 源文件也不在分母里，只有它们的测试计入分子。仅仅新增一个 `:core` 文件、一个 domain 模型或一个 ViewModel 而不配上对应测试，就足以让构建失败。
+- **`coverageSummary` 是文件数量比，不是行覆盖率。** 分子：`app`/`core`/`feature:*`/`domain` 四个测试源集里的测试文件。分母：app 的 `data/repository/*Repository*.kt` + app 的 `ui/screens/**/*ViewModel.kt` + feature 的 `*ViewModel.kt` + **`:core` 的全部主源文件** + `domain/repository/*.kt` + `domain/model/*.kt`。当前 66/72 = 91.7%（25 个 app + 18 个 core + 4 个 feature + 19 个 domain 测试）。注意 `AppShellViewModel` 在 `ui/` 而非 `ui/screens/`，不在分母里；`:feature:*` 的 main 源文件也不在分母里，只有它们的测试计入分子。仅仅新增一个 `:core` 文件、一个 domain 模型或一个 ViewModel 而不配上对应测试，就足以让构建失败。
 
 - **基准截图已入库。** Roborazzi 1.40 + Robolectric 跑在 JVM 上（不需要模拟器）；两张基准图在 `app/src/test/snapshots/`（`library_shelf_light.png`、`library_skeleton_dark.png`）。截图 API 是 `captureRoboImage(filePath = "src/test/snapshots/<name>.png") { content }` 搭配 `@GraphicsMode(NATIVE)`——1.40 已经没有 `RoborazziRule` 了。插件只在 `:app` 启用。任何有意的视觉改动都需要跑 `recordRoborazziDebug` 并提交新的 PNG。
 
@@ -58,13 +58,13 @@ FlowReader（心流阅读）是离线优先的 Android 电子书阅读器：Jetp
 
 `:feature:*` 的抽取仍在进行中，而且进度并不均匀：
 
-- `:domain` — `domain/model/` 下 11 个模型文件，`domain/repository/` 下 10 个仓库接口（接口一文件一个）。有几个模型文件里装了不止一个类型：`Chapter`、`PageMode`、`GestureSettings`、`AppThemeMode`、`ColorSource`、`ReaderPaletteId`、`ReaderFontFamily` 都寄居在其他文件中（前六个都在 `ReadingSettings.kt` 里）。**没有** `usecase/` 包——业务逻辑刻意放在 ViewModel 里。
+- `:domain` — `domain/model/` 下 12 个模型文件，`domain/repository/` 下 10 个仓库接口（接口一文件一个）。有几个模型文件里装了不止一个类型：`Chapter`、`PageMode`、`GestureSettings`、`AppThemeMode`、`ColorSource`、`ReaderPaletteId`、`ReaderFontFamily` 都寄居在其他文件中（前六个都在 `ReadingSettings.kt` 里）。**没有** `usecase/` 包——业务逻辑刻意放在 ViewModel 里。
 
-- `:core` — 27 个 Kotlin 文件：设计系统，加上所有值得写单测的、不依赖 Compose 的工具。包含 `designsystem/token/`、`designsystem/theme/`（`FlowTheme`、`FlowLocale`）、`designsystem/component/`（`BookCover`、`FlowScaffold`、`FlowTopBar`、`FlowStateHost`、`SkeletonBox`、`FlowComponentPreviews`）、`designsystem/reader/`（18 套 `ReaderPalette`、`ReaderMetrics`、`ReaderTypography`），以及 `core/util/`（`ColorContrast`、`ColorSpaces`、`SeedColorScheme`、`ColorWheelMath`、`CoverArt`、`FlowFormatters`、`ReaderBehavior`、`ReaderCustomTheme`、`ReadingProgress`、`AnnotationExporter`、`ShelfExporter`）。`core/util/` 与 `ReaderMetrics` 刻意与 Compose 解耦。`:core` 自带 `strings.xml`，并且**确实**通过 `api(...)` 暴露了 Coil，好让 `BookCover` 自洽可用；它不含 Hilt、Room 与导航。
+- `:core` — 30 个 Kotlin 文件：设计系统，加上所有值得写单测的、不依赖 Compose 的工具。包含 `designsystem/token/`、`designsystem/theme/`（`FlowTheme`、`FlowLocale`）、`designsystem/component/`（`BookCover`、`FlowScaffold`、`FlowTopBar`、`FlowStateHost`、`SkeletonBox`、`FlowComponentPreviews`）、`designsystem/reader/`（18 套 `ReaderPalette`、`ReaderMetrics`、`ReaderTypography`），以及 `core/util/`（`ColorContrast`、`ColorSpaces`、`SeedColorScheme`、`ColorWheelMath`、`ReaderBackgroundImage`、`CoverArt`、`FlowFormatters`、`ReaderBehavior`、`ReaderCustomTheme`、`ReadingProgress`、`AnnotationExporter`、`ShelfExporter`、`CjkTokenizer`、`SearchHistory`、`SqlLike`）。`core/util/` 与 `ReaderMetrics` 刻意与 Compose 解耦。`:core` 自带 `strings.xml`，并且**确实**通过 `api(...)` 暴露了 Coil，好让 `BookCover` 自洽可用；它不含 Hilt、Room 与导航。
 
   `:core` 那 9 条字符串是加载／空／错误状态与几个无障碍描述，会直接显示给用户，所以**它的 locale 必须与 `:app` 的 9 种语言保持一致**。v56.6.2 之前 `:core` 只有 `values-en/ja/ko`，于是德、西、法、葡、俄五种语言下所有加载态和错误态都显示中文——`:app` 在 v56 扩到 9 种语言时没有一并扩 `:core`。往 `:core` 加字符串时，9 个 locale 目录一起加。
 
-- `:feature:reader` — v54 抽出的阅读器纯逻辑：`ChapterPaginator`、`ReaderProgressEngine`、`ReaderSessionTracker`，各自配有 JVM 测试。注意这个模块用的是 `com.flowreader.feature.reader` 包名，与其余所有模块都不同。
+- `:feature:reader` — v54 抽出的阅读器纯逻辑：`ChapterPaginator`、`ReaderProgressEngine`、`ReaderSessionTracker`、`ReaderPositionUnit`，各自配有 JVM 测试。注意这个模块用的是 `com.flowreader.feature.reader` 包名，与其余所有模块都不同。
 
 - `:feature:library` — 仍然是一个参与编译与 lint 的空占位模块，没有源文件。
 
@@ -88,7 +88,7 @@ FlowReader（心流阅读）是离线优先的 Android 电子书阅读器：Jetp
 
 1. **Room**（`flowreader_db`）— `AppDatabase` 是**第 7 版**，8 个实体，`exportSchema = true`；导出的 schema 在 `data/schemas/com.flowreader.app.data.local.AppDatabase/`（有 4、6、7，没有 5.json）。`MIGRATION_4_5`（新增 `books.tags`）、`MIGRATION_5_6`（书签 `(bookId, chapterIndex, position)` 索引）与 `MIGRATION_6_7`（v53 的书单及其条目）全部在 `DatabaseModule` 中注册。刻意**不使用** `fallbackToDestructiveMigration()`——任何表结构变更都必须手写迁移。`app/build.gradle.kts` 里仍然把 `room.schemaLocation` 设成 `$projectDir/schemas`，但该目录并不存在，而且自 `AppDatabase` 迁到 `:data` 之后也不再有任何东西生成到那里。`BackupRepositoryImpl.importData()` 使用 `database.withTransaction`——请保持备份导入的原子性。
 
-2. **第二个裸 SQLite 数据库**（`flowreader_fts.db`）由 `util/FullTextSearch.kt` 通过 `openOrCreateDatabase` 管理：一张 FTS5 虚拟表（`book_content_fts`）影随一张 `book_content` 表，完全在 Room 之外。它同时支撑书内搜索（注入到 `ReaderViewModel`）与全局搜索（`SearchRepository.rebuildIndex()` + `FullTextSearch.searchAll()`）。索引改动由 `FullTextSearch.withIndexLock()` 串行化——锁自 v56.4.3 起挂在共享对象上，因为阅读器的单本重新索引会绕过 `SearchRepositoryImpl` 在 v56.4 里持有的那把锁；该锁**不可重入**（故有 `rebuildIndex()` 与 `rebuildIndexLocked()` 之分）。另外，书内查询比较 `book_id` 必须走 `CAST(? AS INTEGER)`——FTS5 列没有类型亲和性，裸的 `book_id = ?` 会静默恒为假。不要试图把它并入 `AppDatabase`。
+2. **第二个裸 SQLite 数据库**（`flowreader_fts.db`）由 `util/FullTextSearch.kt` 通过 `openOrCreateDatabase` 管理：一张 FTS5 虚拟表（`book_content_fts`）影随一张 `book_content` 表，完全在 Room 之外，同时支撑书内搜索（`ReaderViewModel` 注入 `FullTextSearch` 仅作查询）与全局搜索。进入索引的文本并非原文，而是 `CjkTokenizer`（`:core`）对原文 `fold()`（仅保留字母数字并转小写）后切出的重叠二元组；写入与查询共用同一路径，查询以 FTS5 短语匹配。原文与 id 列均标为 `UNINDEXED`，仅 `title_indexed` / `content_indexed` 参与索引；`CjkTokenizer.isSearchableQuery()` 是两处搜索界面共用的查询闸门。`PRAGMA user_version` 记录索引 schema 版本（当前 `SCHEMA_VERSION = 2`），版本不符即丢弃重建；`indexed_books` 保存每书完成标记（最后写入，以便中断续跑）。索引生命周期统一由 `SearchRepository` 管理：`requestIndexMaintenance()` / `searchChapters()` 只请求维护、不等待完成，`awaitIndexReady()` 等待汇合，`jobMutex` 折叠并发调用，维护任务运行于 `@ApplicationScope`（绝不得用 `viewModelScope`）；`indexBook(bookId, force = false)` 是阅读器等入口的按需索引入口（跳过漫画），`rebuildIndex()` 供显式重建，`removeBookFromIndex()` / `FullTextSearch.deleteBooks()` 负责失效，`indexProgress` 供搜索界面提示进度。备份恢复在 Room 事务提交后调用 `FullTextSearch.deleteBooks()`。索引改动由 `FullTextSearch.withIndexLock()` 串行化——锁自 v56.4.3 起挂在共享对象上，且**不可重入**：每个入口只取一次锁，`rebuildIndex()` 与维护任务在持锁后调用 `indexBookLocked()`；`deleteBooks()` 自行取锁，调用方不得持锁。`indexChapter()` 必须用同一事务内的 DELETE 后 INSERT 重写章节，不得改用 `INSERT OR REPLACE`。另外，书内查询比较 `book_id` 必须走 `CAST(? AS INTEGER)`——FTS5 列没有类型亲和性，裸的 `book_id = ?` 会静默恒为假。`BookDao.searchBooks` / `getBooksByTag` 的 `LIKE` 参数经 `SqlLike.escape()` 转义并声明 `ESCAPE '\'`；搜索历史由 `SearchHistory` 转义编解码。不要试图把它并入 `AppDatabase`。
 
 3. **DataStore Preferences**（`settings`）— `SettingsRepositoryImpl` 独占 `Context.dataStore` 扩展与所有偏好键。`reader_theme` 这个键被复用为存放 `ReaderPaletteId`，旧的 `LIGHT`/`DARK` 值在 `ReaderPaletteId.fromStoredName` 中完成迁移。阅读设置从来没有进过 Room，所以阅读偏好的改动永远不需要数据库迁移。
 
@@ -113,14 +113,17 @@ FlowReader（心流阅读）是离线优先的 Android 电子书阅读器：Jetp
 - **判断「密钥是否已提交」要看 `git ls-files -v` 和全历史扫描，不能读工作区文件**——根目录 `providers.yaml` 被标了 `skip-worktree`，工作区内容与 HEAD 不同而 `git status` 永远干净。另一条推论：论证「某个值不是密钥」不需要引用那个值。
 - **release 签名要在产物上验证**（`apksigner verify --print-certs`），并且先比 APK 与 `keystore.properties` 的时间戳——旧产物验证出 debug 签名，现象跟修复没生效一样。
 
-## 文档现状（v56.6.2 核对）
+## 文档现状（v56.6.3 核对）
 
-这一节此前列的漂移项已在 v56.6.1／v56.6.2 逐条修掉：`AGENTS.md` 的覆盖率与 `:feature:*` 描述、README 的接口／DAO／实体计数、ROADMAP 的版本戳，现均与源码一致。当前状态：
+以下文档已按 v56.6.3 源码逐项核对并同步：`AGENTS.md` 的覆盖率与 `:feature:*` 描述、README 的版本号／覆盖率／搜索说明、ROADMAP 的版本戳与搜索整改记录、CLAUDE 两份镜像的 FTS 架构与测试分布。当前状态：
 
-- `AGENTS.md` / `AGENTS_CN.md` —— 结构与陷阱清单的权威。`AGENTS_CN.md` 在 v56.6.2 重写（此前停在 v45，声称项目没有网络功能、领域接口都在 `BookRepository.kt`、只有一个测试文件、没有 ktlint）。
-- `README.md` / `README_EN.md` —— v56.6.1 重写为面向读者的散文，并对着代码核对过计数；两份必须互相同步。
-- `ROADMAP.md` —— 已更新到 v56.6.2，含「否决清单」、待决事项与流程债。
-- `ARCHITECTURE.md` —— 当前 v56.6.2 的模块地图、依赖方向、持久化边界、导航外壳与测试门禁；它描述现状，不承载未来迁移计划。
-- `CHANGELOG.md` —— 最新条目 v56.6.2。
+- `AGENTS.md` / `AGENTS_CN.md` —— 结构与行为陷阱的权威。`AGENTS.md` 按用户约定以中文官场官话书写，为结构与行为陷阱之权威；`AGENTS_CN.md` 为常规中文对照（v56.6.2 重写，v56.6.3 同步）。
+- `README.md` / `README_EN.md` —— v56.6.1 重写为面向读者的散文，并已同步至 v56.6.3（版本、覆盖率、搜索行为、持久化说明与安全边界）；两份必须互相同步。
+- `ROADMAP.md` —— 已更新到 v56.6.3，含「否决清单」、待决事项、v56.6.3 搜索整改记录与流程债。
+- `ARCHITECTURE.md` —— 当前 v56.6.3 的模块地图、依赖方向、持久化边界（含 FTS 索引生命周期）、导航外壳与测试门禁；它描述现状，不承载未来迁移计划。
+- `CHANGELOG.md` —— 最新条目 v56.6.3。
+- `docs/page_turn_evaluation.md` —— v56 评估，结论为仿真翻页不实现且不得获得 UI 入口。
+- `docs/search_fix_plan.md` —— v56.6.3 搜索整改的分析与方案记录，已实施归档。
+- `V56.5.0_PLAN.md` —— v56.5.0 计划之已实施归档；`UI_REFACTOR_PLAN.md` 为 v52 时期迁移计划。
 
-**中英双份的维护规则：英文版是权威。** 改了英文里的某个事实，就在同一个提交里改中文镜像，否则删掉镜像——不要留在「中间状态」，那比没有镜像更容易误导人。这份文件和 `AGENTS_CN.md` 都是为此重写的。
+**镜像维护规则：** `CLAUDE.md` / `CLAUDE_CN.md` 互为镜像，英文版为事实基准；`AGENTS.md`（中文官场官话版）为结构与行为陷阱之权威，`AGENTS_CN.md` 为常规中文对照。改了技术事实，须在同一提交同步对应镜像；若无法维护镜像，应删除镜像而不是保留「中间状态」，那比没有镜像更容易误导人。

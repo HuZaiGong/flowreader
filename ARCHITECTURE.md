@@ -1,6 +1,6 @@
 # FlowReader 架构说明
 
-本文档描述当前 `dev` 分支（v56.6.2）的实际代码结构，不是未来迁移计划。新增代码应遵守这里的依赖方向；行为层面的细节约束见 [AGENTS.md](AGENTS.md)，用户功能说明见 [README.md](README.md)。
+本文档描述当前 `dev` 分支（v56.6.3）的实际代码结构，不是未来迁移计划。新增代码应遵守这里的依赖方向；行为层面的细节约束见 [AGENTS.md](AGENTS.md)，用户功能说明见 [README.md](README.md)。
 
 ## 总览
 
@@ -33,7 +33,7 @@ Room DAO / DataStore / FullTextSearch
 | 模块 | 当前职责 | 当前状态 |
 | --- | --- | --- |
 | `:app` | Android 入口、Hilt 图、导航外壳、全部屏幕/ViewModel、解析器与导入、网络客户端、Widget、ContentProvider、10 个仓库实现 | 组合根；大部分 UI 仍在这里 |
-| `:core` | `FlowTheme`、颜色/token、阅读色板、共享 Compose 组件，以及可 JVM 测试的纯工具 | 设计系统与跨模块工具 |
+| `:core` | `FlowTheme`、颜色/token、阅读色板、共享 Compose 组件，以及可 JVM 测试的纯工具（含 `CjkTokenizer`、`SearchHistory`、`SqlLike`、导出器等） | 设计系统与跨模块工具 |
 | `:data` | `AppDatabase`、8 个 Room entity、7 个 DAO、schema 导出 | 仅 Room 持久化层 |
 | `:domain` | 领域模型与 10 个 repository interface | 纯 Kotlin 契约层；没有 `usecase/` |
 | `:feature:reader` | `ChapterPaginator`、`ReaderProgressEngine`、`ReaderSessionTracker`、`ReaderPositionUnit` | 已抽出的阅读器纯逻辑，均有 JVM 测试 |
@@ -79,7 +79,11 @@ reader/{bookId}?chapterIndex={chapterIndex}
 
 ### FTS5
 
-`util/FullTextSearch.kt` 在 Room 之外维护 `flowreader_fts.db`，使用 `book_content` + `book_content_fts` 支持书内搜索和全库搜索。索引写操作必须经过共享对象的 `withIndexLock()`；锁不可重入，因此全局重建与“已持锁”实现分为两个函数。书内查询中的 `book_id` 必须使用 `CAST(? AS INTEGER)`，因为 FTS5 外部内容列没有类型亲和性。删除旧内容后再插入新章节，避免外部内容索引残留 token。
+`util/FullTextSearch.kt` 在 Room 之外维护 `flowreader_fts.db`，使用 `book_content` + `book_content_fts` 支持书内搜索和全库搜索。索引文本并非原文，而是 `CjkTokenizer`（`:core`）对原文 `fold()`（仅保留字母数字并转小写）后切出的重叠二元组（bigram）；写入与查询共用同一路径，查询以 FTS5 短语匹配。承载原文与 id 的列均标为 `UNINDEXED`，仅 `title_indexed` / `content_indexed` 参与索引；`CjkTokenizer.isSearchableQuery()` 是书内与全库搜索共用的查询闸门。
+
+`flowreader_fts.db` 的 schema 版本存于 `PRAGMA user_version`（当前 `SCHEMA_VERSION = 2`）；版本不符即丢弃并重建索引。`indexed_books` 保存每书完成标记（最后写入，以便中断续跑）。索引生命周期统一由 `SearchRepository` 管理：`requestIndexMaintenance()` / `searchChapters()` 只请求维护而不等待完成，`awaitIndexReady()` 等待汇合，`jobMutex` 将并发调用折叠为一次运行，维护任务运行于 `@ApplicationScope`（不得使用 `viewModelScope`）；`indexBook(bookId, force = false)` 供阅读器等入口按需索引且跳过漫画，`rebuildIndex()` 供显式重建，`removeBookFromIndex()` 与 `FullTextSearch.deleteBooks()` 负责失效，`indexProgress` 向搜索界面提供进度。备份恢复在 Room 事务提交后调用 `FullTextSearch.deleteBooks()` 清除旧索引。
+
+索引锁归共享对象 `FullTextSearch.withIndexLock()`，不可重入：每个入口只取一次锁，`rebuildIndex()` 与维护任务在持锁后调用同一私有 `indexBookLocked()`；`deleteBooks()` 自行取锁，调用方不得持锁。`indexChapter()` 在同一事务内 DELETE 后 INSERT 重写章节，不得使用 `INSERT OR REPLACE`（否则 FTS5 外部内容索引残留旧 token）。书内查询中的 `book_id` 必须使用 `CAST(? AS INTEGER)`，因为 FTS5 外部内容列没有类型亲和性。`BookDao.searchBooks` / `getBooksByTag` 的 `LIKE` 参数经 `SqlLike.escape()` 转义并声明 `ESCAPE '\'`；搜索历史由 `SearchHistory` 转义编解码。
 
 ### DataStore 与缓存
 
@@ -96,9 +100,9 @@ reader/{bookId}?chapterIndex={chapterIndex}
 
 ## 测试与质量门禁
 
-- `./gradlew testDebugUnitTest`：`:app`、`:core`、`:domain`、`:feature:reader` 的 JVM 测试。
+- `./gradlew testDebugUnitTest`：`:app`、`:core`、`:domain`、`:feature:reader` 的 JVM 测试。FTS 行为由 `FullTextSearchEngineTest`（纯 JVM，经 `org.xerial:sqlite-jdbc` 对真实 FTS5 执行仓库 SQL 常量）把守，`FullTextSearchQueryTest` 仍校验 SQL 形状；索引生命周期与搜索界面交互分别由 `SearchRepositoryImplTest`、`SearchViewModelTest` 覆盖。
 - `./gradlew verifyKotlinStyle`：除 `:app` 外的 ktlint，加上全仓 `.kt`/`.kts` Tab 与行尾空白门禁。
-- `./gradlew coverageSummary`：文件数量比，不是行覆盖率；当前门槛为 40%。分母包含 `:core` 主源文件、domain 模型/接口、app 仓库实现和 ViewModel。
+- `./gradlew coverageSummary`：文件数量比，不是行覆盖率；当前门槛为 40%，现为 91.7%（66/72）。分母包含 `:core` 主源文件、domain 模型/接口、app 仓库实现和 ViewModel。
 - `./gradlew recordRoborazziDebug` / `verifyRoborazziDebug`：Robolectric JVM 截图基准，基准位于 `app/src/test/snapshots/`。
 - `./gradlew performanceBaseline`：构建 debug/release 并比较 APK 体积，然后重写 `baseline/apk-size.properties`；判断体积变化前先做 clean build。
 
@@ -106,7 +110,7 @@ CI 工作流 `.github/workflows/ci.yml` 的顺序是：`verifyKotlinStyle` → `
 
 ## 安全边界
 
-所有外部文件名与字节均视为不可信输入：使用 `ImportFileName.sanitize/resolveWithin`，使用解析器的大小上限，ZIP/CBZ 拒绝路径穿越。网络权限只有 `INTERNET`，但 Manifest 仍保留针对旧 Android 的 maxSdk 存储权限；OPDS 与 LAN 备份在每个请求点校验局域网地址。ContentProvider 只读暴露元数据与进度，v56.6.2 起需要 `READ_LIBRARY` 运行时权限；FileProvider 只开放 `share_cards/`。发布签名在存在 `keystore.properties` 时使用正式密钥，否则为保证 CI 可构建而回退 debug 签名。详见 [SECURITY.md](SECURITY.md) 与 [AGENTS.md](AGENTS.md)。
+所有外部文件名与字节均视为不可信输入：使用 `ImportFileName.sanitize/resolveWithin`，使用解析器的大小上限，ZIP/CBZ 拒绝路径穿越。网络权限只有 `INTERNET`，但 Manifest 仍保留针对旧 Android 的 maxSdk 存储权限；OPDS 与 LAN 备份在每个请求点校验局域网地址。FTS 查询经 `CjkTokenizer.fold()` 作结构性转义，`LIKE` 参数经 `SqlLike.escape()` 转义。ContentProvider 只读暴露元数据与进度，v56.6.2 起需要 `READ_LIBRARY` 运行时权限；FileProvider 只开放 `share_cards/`。发布签名在存在 `keystore.properties` 时使用正式密钥，否则为保证 CI 可构建而回退 debug 签名。详见 [SECURITY.md](SECURITY.md) 与 [AGENTS.md](AGENTS.md)。
 
 ## 维护规则
 

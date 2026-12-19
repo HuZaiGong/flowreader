@@ -25,7 +25,7 @@ An Android e-book reader. Open it and read. No sign-up, no login, nobody asking 
 
 It doesn't upload your books, doesn't tally your reading habits, doesn't collect crash logs. The app's only network permission is `INTERNET`, and it does exactly two things: reach an OPDS library on your own local network, and move a backup between two of your own devices. The manifest retains maxSdk-capped storage permissions for older Android releases. If you'd rather check than take my word for it, `AndroidManifest.xml` is short enough to read in a minute.
 
-Current version: **v56.6.2**. The interface speaks 9 languages (Chinese, English, Japanese, Korean, German, Spanish, French, Portuguese, Russian), switchable in-app at any time.
+Current version: **v56.6.3**. The interface speaks 9 languages (Chinese, English, Japanese, Korean, German, Spanish, French, Portuguese, Russian), switchable in-app at any time.
 
 ## Why build it this way
 
@@ -51,7 +51,7 @@ FB2 and MOBI import read-only, split into chapters on the way in, the same as EP
 
 Import handles single files and batches, and files arriving through the system's "open with" share sheet go through the same pipeline. The shelf sorts by date added, last read, title or author, offers grid and list views, and puts a large "Continue reading" card up top. Author, description, cover and tags are all editable by hand — metadata parsing is never good enough to get every book right.
 
-Two things start earning their keep once the shelf fills up. One is **whole-library full-text search** on SQLite FTS5, which searches inside books rather than only across titles. The other is **reading lists**: make your own groupings and drop books in.
+Two things start earning their keep once the shelf fills up. One is **whole-library full-text search** on SQLite FTS5, which searches inside books rather than only across titles: Chinese text is folded and indexed as overlapping bigrams by `CjkTokenizer`, single-character queries work, and the search screen shows indexing progress and highlights match offsets. The other is **reading lists**: make your own groupings and drop books in.
 
 If you run Calibre or Komga at home, you can pull straight from it over **LAN OPDS**. One hard limit here: only loopback, private ranges and `.local`-style names are reachable — public hosts simply are not, and **every redirect is re-validated** so an address that looks internal can't bounce you somewhere external.
 
@@ -110,7 +110,7 @@ CI runs six gates in a fixed order, and you can run the same ones locally:
 ```bash
 ./gradlew verifyKotlinStyle      # ktlint (every module except :app) + repo-wide whitespace check
 ./gradlew testDebugUnitTest      # :app / :core / :domain / :feature:reader
-./gradlew coverageSummary        # file-count test breadth ≥ 40% (currently 85.3%)
+./gradlew coverageSummary        # file-count test breadth ≥ 40% (currently 91.7%, 66/72)
 ./gradlew assembleDebug
 ./gradlew verifyRoborazziDebug   # screenshot regression
 ./gradlew performanceBaseline    # APK size against baseline/apk-size.properties
@@ -140,7 +140,7 @@ Data flows `Composable → ViewModel → domain repository interface → data re
 
 One naming mismatch to know up front: module namespaces read `com.flowreader.domain` and the like, but source packages are uniformly `com.flowreader.app.*`. New files follow the latter.
 
-Persistence is **three independent stores**: Room (`flowreader_db`, version 7, with **no** `fallbackToDestructiveMigration()` — every schema change needs a hand-written migration); a bare SQLite database outside Room (`flowreader_fts.db`, FTS5 virtual tables, backing both in-book and whole-library search); and DataStore Preferences for every setting.
+Persistence is **three independent stores**: Room (`flowreader_db`, version 7, with **no** `fallbackToDestructiveMigration()` — every schema change needs a hand-written migration); a bare SQLite database outside Room (`flowreader_fts.db`, FTS5 virtual tables backing both in-book and whole-library search — indexed as overlapping bigrams over `CjkTokenizer.fold()`, with schema version in `PRAGMA user_version`, completion markers in `indexed_books`, and maintenance scheduled by `SearchRepository` in `@ApplicationScope`); and DataStore Preferences for every setting.
 
 There is exactly one chapter / metadata / cover cache, `util/CacheManager.kt`. It sizes itself to available memory, reacts to system memory pressure, and adapts per-book chapter capacity by hit rate. Don't add a second one.
 
@@ -160,13 +160,14 @@ These are hard constraints, not descriptions of the current implementation:
 - **No DRM circumvention.** Protected files are refused whole rather than half-decoded.
 - The **ContentProvider** exposes read-only book metadata and progress — no file paths, no book text, and all writes refused. It stays open to other apps (automation tools and the like), but since v56.6.2 a caller has to declare a custom permission and get your runtime consent, instead of reading your library silently from the moment it installs.
 - **FileProvider authorizes exactly one subdirectory, `share_cards/`** (the repo has exactly one `getUriForFile()` call site).
-- **No WebView anywhere.** FTS queries and HTML / Markdown exports are escaped; the audit gate forbids new `!!`.
+- **No WebView anywhere.** FTS queries are structurally escaped by `CjkTokenizer.fold()`, `LIKE` wildcards are escaped through `SqlLike.escape()`, and HTML / Markdown exports are escaped; the audit gate forbids new `!!`.
 - **Release builds are signed with a real key**, whose keystore and passwords stay out of version control; environments without the keystore (CI, a fresh clone) fall back to debug signing so they still build.
 
 ---
 
 ## Recent changes
 
+- **v56.6.3** — an overhaul of every search path. Chinese full-text search had never worked: FTS5's default tokenizer kept a whole run of Han characters as one token, so prefix queries only matched the start. Text is now folded and indexed as overlapping bigrams by `CjkTokenizer` (`:core`), with queries matched as FTS5 phrases; single-character Chinese queries work, and folding also acts as structural escaping. Index state moved from an in-memory set to an `indexed_books` completion table, maintenance runs in `@ApplicationScope`, and opening a book indexes through `SearchRepository.indexBook()` instead of the reader's own loop. Also fixed: stale index rows after backup restore and book deletion, `LIKE` wildcard injection, `|` corrupting search history, and `CancellationException` being reported as "search failed". Search now shows index progress and highlights match offsets; `FullTextSearchEngineTest` runs the shipped SQL against real FTS5 via `sqlite-jdbc`.
 - **v56.6.2** — a third-party static review raised seven findings; all seven are now closed. The one that mattered: when another app opens a book "with FlowReader", the file name it hands over could contain `../` and escape the app's private directory — far enough to overwrite the database. Three more code defects: an EPUB's structural XML was read with no size limit, the LAN receiver checked the scheme but not who it was talking to (a pasted public link really would be fetched off the internet), and the backup server could be held open by a single connection that connected and said nothing. Each of those four ships a regression suite, verified by reverting the fix and watching the tests fail. The remaining three: release builds now use a real signing key (confirmed on the artifact with `apksigner`, not just in the build file); the exported ContentProvider is now behind a permission you have to grant; and the "plaintext API key" turned out not to be where the review said — a full-history scan found the only committed copy was a value quoted inside a planning document, now redacted.
 - **v56.6.1** — follow-up sweep on v56.6.0. The color studio pre-formatted its contrast number with a locale-less `String.format` while string resources resolve against the in-app language, so comma-decimal locales disagreed and threw. The hex field wrote to a state it read in the same composition, paying an extra composition pass on every frame of a drag. The Color studio subtitle still claimed a custom color was in use after switching back to a preset. Also corrected `backup_rules.xml`'s comments, which described the opposite of the real behavior — the backup scope has always been empty, nothing leaves the device, and that's deliberate, so only the comments changed.
 - **v56.6.0** — the color source expanded from two options into **12 built-in presets + wallpaper + a custom picker**, with a hue-ring / disc / spectrum-bar studio. `:core`'s `SeedColorScheme` generates all 24 Material roles from a single seed and guarantees WCAG AA (4.5:1) on every text-on-surface pair for any seed.

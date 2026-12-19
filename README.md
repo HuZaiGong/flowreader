@@ -25,7 +25,7 @@ FlowReader 是面向 Android 平台开发的离线电子书阅读应用程序。
 
 应用声明的网络权限仅为 `INTERNET`，使用范围限于访问用户局域网内的 OPDS 书库及在用户自有设备之间进行备份传输。为兼容旧版 Android，Manifest 仍保留带 `maxSdkVersion` 限制的旧存储权限，具体权限声明以 `AndroidManifest.xml` 为准。
 
-当前版本为 **v56.6.2**。应用已提供中文、英文、日文、韩文、德文、西班牙文、法文、葡萄牙文、俄文共 9 种界面语言，用户可在应用内切换。
+当前版本为 **v56.6.3**。应用已提供中文、英文、日文、韩文、德文、西班牙文、法文、葡萄牙文、俄文共 9 种界面语言，用户可在应用内切换。
 
 ## 二、设计定位与适用范围
 
@@ -50,7 +50,7 @@ FB2 与 MOBI 以只读方式导入，导入后按章节切分，处理方式与 
 - 支持单本导入、批量导入及通过系统“用其他应用打开”传入文件；上述入口统一使用受限导入管线。
 - 书架支持按添加时间、最近阅读、书名、作者排序，提供网格与列表两种视图，并提供“继续阅读”快捷入口。
 - 书籍作者、简介、封面及标签等元数据支持手动编辑。
-- 基于 SQLite FTS5 提供跨书籍正文全文检索，同时支持书单创建、分类及书籍管理。
+- 基于 SQLite FTS5 提供书内及跨书籍正文全文检索；中文经 `CjkTokenizer` 折叠并切分为重叠二元组后入索引，支持单字检索、索引进度提示与命中偏移高亮。同时支持书单创建、分类及书籍管理。
 - 支持通过局域网 OPDS 协议连接 Calibre 或 Komga 服务端下载书籍。连接地址仅允许回环地址、RFC 1918 / RFC 4193 私有网段及 `.local` 域名；每次重定向均重新校验地址，公网地址不予访问。
 
 ### 4.2 阅读功能
@@ -109,7 +109,7 @@ cd flowreader
 ```bash
 ./gradlew verifyKotlinStyle      # ktlint（:app 模块除外）+ 全仓库空白字符检查
 ./gradlew testDebugUnitTest      # :app / :core / :domain / :feature:reader
-./gradlew coverageSummary        # 测试广度文件比 ≥ 40%（当前值 85.3%）
+./gradlew coverageSummary        # 测试广度文件比 ≥ 40%（当前值 91.7%，66/72）
 ./gradlew assembleDebug
 ./gradlew verifyRoborazziDebug   # 截图回归测试
 ./gradlew performanceBaseline    # APK 体积对比 baseline/apk-size.properties
@@ -141,7 +141,7 @@ cd flowreader
 项目包含三套独立的持久化机制：
 
 1. **Room 数据库**（`flowreader_db`）：版本 7，启用 `exportSchema = true`，包含 8 个 Entity 和 7 个 DAO。禁止使用 `fallbackToDestructiveMigration()`；Schema 变更必须提供显式迁移脚本。
-2. **独立 SQLite 数据库**（`flowreader_fts.db`）：使用 FTS5 虚拟表，由独立组件管理，用于书内及全库搜索。
+2. **独立 SQLite 数据库**（`flowreader_fts.db`）：使用 FTS5 虚拟表，由 `FullTextSearch` 独立管理，用于书内及全库搜索。索引文本为 `CjkTokenizer` 折叠流上的重叠二元组；`PRAGMA user_version` 记录索引 schema 版本（当前为 2），`indexed_books` 保存每书完成标记，索引维护统一由 `SearchRepository` 在 `@ApplicationScope` 中调度。
 3. **DataStore Preferences**：用于保存应用及阅读偏好设置。
 
 章节内容、元数据和封面缓存统一由 `util/CacheManager.kt` 管理。该组件根据可用内存和命中率调整每本书的缓存章节容量，并响应系统内存压力；不得新增重复的章节缓存组件。
@@ -159,15 +159,16 @@ cd flowreader
 - 局域网备份接收端校验对方地址，仅接受回环地址、RFC 1918 / RFC 4193 私有地址或 `.local` 域名；路径须严格匹配，公网地址拒绝访问。
 - 不进行 DRM 破解，含 DRM 保护的文件整体拒绝，不执行部分解码。
 - ContentProvider 仅只读暴露书籍元数据及阅读进度，不暴露文件路径和正文内容；写入请求一律拒绝。自 v56.6.2 起，调用方须声明自定义权限并经用户运行时授权后方可读取。
-- FileProvider 仅授权 `share_cards/` 子目录。应用不含 WebView；FTS 查询及 HTML/Markdown 导出均进行转义处理。
+- FileProvider 仅授权 `share_cards/` 子目录。应用不含 WebView；FTS 查询经 `CjkTokenizer.fold()` 折叠作结构性转义，`LIKE` 通配符经 `SqlLike.escape()` 转义，HTML/Markdown 导出亦进行转义处理。
 - Release 构建优先使用独立正式密钥签名，密钥库及密码不得进入版本控制；未配置密钥库时回退至 debug 签名，以确保 CI 和新克隆可构建。
 
 ## 八、当前版本与历史入口
 
-当前版本为 **v56.6.2**。本版本完成第三方静态审查所列 7 项事项的处理，包括外部文件名路径校验、读取容量上限、局域网地址校验、备份服务器连接超时、Release 正式签名及 ContentProvider 权限门禁；同时补齐 `:core` 模块缺失的 5 种语言资源。
+当前版本为 **v56.6.3**。本版本对全项目搜索功能实施整体整改：新增 `CjkTokenizer` 以折叠流上的重叠二元组建立 FTS 索引，恢复中文全文检索并支持单字检索；索引状态改存 `indexed_books`、维护任务移至 `@ApplicationScope`，阅读器索引统一走 `SearchRepository.indexBook()`；修复备份恢复后索引残留、删除书籍未清理索引、`LIKE` 通配符注入、搜索历史分隔符破坏与取消异常误报；新增索引进度提示及命中高亮，并以 `sqlite-jdbc` 建立可执行真实 FTS5 查询的测试。
 
 近期版本摘要如下：
 
+- **v56.6.2**：完成第三方静态审查所列 7 项事项的处理，包括外部文件名路径校验、读取容量上限、局域网地址校验、备份服务器连接超时、Release 正式签名及 ContentProvider 权限门禁；同时补齐 `:core` 模块缺失的 5 种语言资源。
 - **v56.6.1**：修复非中文语言环境下的格式化异常、调色台组合期状态回写及自定义配色状态显示问题；更正备份规则注释。
 - **v56.6.0**：新增 12 套内置配色、跟随壁纸动态配色和自定义配色，并新增调色台。
 - **v56.5.2**：完善 Compose 稳定性配置，降低无关状态变化引起的界面重组范围。
