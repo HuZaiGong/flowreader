@@ -17,6 +17,9 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Tests the index *lifecycle*, not the queries — `FullTextSearchEngineTest` covers those against a
@@ -27,6 +30,8 @@ import org.junit.Test
  * of every launch re-parsed and re-indexed the entire library — inline, on a job the search screen
  * cancelled on the very next keystroke.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class SearchRepositoryImplTest {
 
     private val bookRepository = mockk<BookRepository>(relaxed = true)
