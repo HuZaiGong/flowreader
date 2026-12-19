@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -21,13 +22,14 @@ import kotlin.math.sin
 @Composable
 fun WheelSpinner(
     items: List<WheelItem>,
-    rotationAngle: Float,
+    rotationProvider: () -> Float,
     modifier: Modifier = Modifier,
     size: Dp = 300.dp
 ) {
     if (items.isEmpty()) return
 
     val sliceAngle = 360f / items.size
+    val itemColors = remember(items) { items.map { Color(it.colorValue) } }
     val textPaint = remember {
         Paint().apply {
             color = android.graphics.Color.WHITE
@@ -38,7 +40,14 @@ fun WheelSpinner(
         }
     }
 
-    Canvas(modifier = modifier.size(size)) {
+    // The rotation is read in the graphics-layer lambda (draw phase), so the 60 FPS spin never
+    // recomposes WheelScreen or this Canvas. All the unrotated circles are symmetric, so rotating
+    // the whole layer equals the old canvas translate/rotate/restore around the slice drawing.
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer { rotationZ = rotationProvider() }
+    ) {
         val canvasWidth = this.size.width
         val canvasHeight = this.size.height
         val center = Offset(canvasWidth / 2, canvasHeight / 2)
@@ -46,17 +55,11 @@ fun WheelSpinner(
         val arcTopLeft = Offset(center.x - radius, center.y - radius)
         val arcSize = Size(radius * 2, radius * 2)
 
-        drawContext.canvas.apply {
-            save()
-            translate(center.x, center.y)
-            rotate(rotationAngle)
-            translate(-center.x, -center.y)
-        }
         items.forEachIndexed { index, item ->
             val startAngle = index * sliceAngle - 90f
 
             drawArc(
-                color = Color(item.colorValue).copy(alpha = 0.8f),
+                color = itemColors[index].copy(alpha = 0.8f),
                 startAngle = startAngle,
                 sweepAngle = sliceAngle,
                 useCenter = true,
@@ -100,7 +103,6 @@ fun WheelSpinner(
                 restore()
             }
         }
-        drawContext.canvas.restore()
 
         drawCircle(color = Color.White, radius = 20f)
         drawCircle(color = Color(0xFF666666), radius = 15f)

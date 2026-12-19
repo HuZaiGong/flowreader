@@ -56,20 +56,24 @@ fun BookCover(
     showTitleOnFallback: Boolean = true
 ) {
     val description = stringResource(R.string.flow_cover_description, title)
+    val context = LocalContext.current
 
     Box(modifier = modifier.clip(shape)) {
         if (coverPath.isNullOrBlank()) {
             GeneratedCover(title = title, author = author, showTitle = showTitleOnFallback, description = description)
         } else {
-            SubcomposeAsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
+            val request = remember(context, coverPath) {
+                ImageRequest.Builder(context)
                     .data(File(coverPath))
                     .crossfade(true)
                     .memoryCacheKey(coverPath)
                     .diskCacheKey(coverPath)
                     .memoryCachePolicy(CachePolicy.ENABLED)
                     .diskCachePolicy(CachePolicy.ENABLED)
-                    .build(),
+                    .build()
+            }
+            SubcomposeAsyncImage(
+                model = request,
                 contentDescription = description,
                 contentScale = ContentScale.Crop,
                 loading = { SkeletonBox(modifier = Modifier.fillMaxSize(), shape = shape) },

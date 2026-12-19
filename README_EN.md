@@ -110,7 +110,7 @@ CI runs six gates in a fixed order, and you can run the same ones locally:
 ```bash
 ./gradlew verifyKotlinStyle      # ktlint (every module except :app) + repo-wide whitespace check
 ./gradlew testDebugUnitTest      # :app / :core / :domain / :feature:reader
-./gradlew coverageSummary        # file-count test breadth ≥ 40% (currently 91.7%, 66/72)
+./gradlew coverageSummary        # file-count test breadth ≥ 40% (currently 97.2%, 70/72)
 ./gradlew assembleDebug
 ./gradlew verifyRoborazziDebug   # screenshot regression
 ./gradlew performanceBaseline    # APK size against baseline/apk-size.properties

@@ -31,6 +31,7 @@ import com.flowreader.app.domain.repository.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retry
 import java.io.IOException
@@ -163,6 +164,9 @@ class SettingsRepositoryImpl @Inject constructor(
                 readingReminderMinute = preferences[PreferencesKeys.READING_REMINDER_MINUTE] ?: 0
             )
         }
+        // The preference file also holds widget snapshots and search history, none of which belong
+        // to AppSettings; DataStore emits for those writes too, so collapse unchanged projections.
+        .distinctUntilChanged()
 
     override suspend fun updateThemeMode(mode: AppThemeMode) {
         context.dataStore.edit { preferences ->

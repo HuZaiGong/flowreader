@@ -15,7 +15,7 @@ Toolchain: JDK 17, Android SDK 35 (compileSdk 35 / minSdk 26). The Gradle wrappe
 ./gradlew assembleRelease          # R8 full-mode minify + resource shrink (signs with the release keystore when keystore.properties exists, else falls back to debug)
 ./gradlew testDebugUnitTest        # all JVM unit tests (:app, :core, :domain, :feature:reader)
 ./gradlew verifyKotlinStyle        # ktlint (non-:app modules) + whitespace gate
-./gradlew coverageSummary          # enforces the 40% test-breadth file ratio (currently 91.7%, 66/72)
+./gradlew coverageSummary          # enforces the 40% test-breadth file ratio (currently 97.2%, 70/72)
 ./gradlew verifyRoborazziDebug     # screenshot regression gate
 ./gradlew performanceBaseline      # APK size tracking vs baseline/apk-size.properties
 ./gradlew clean                    # when KSP/generated state looks stale
@@ -33,7 +33,7 @@ CI (`.github/workflows/ci.yml`) runs exactly: `verifyKotlinStyle` → `testDebug
 ### Two verification gates that trip people up
 
 - **ktlint is applied to every module except `:app`** (see the `subprojects` block in the root `build.gradle.kts`). App-module Kotlin is only checked by the whitespace gate in `verifyKotlinStyle` — which fails the whole build on *any* tab character or trailing whitespace in any `.kt`/`.kts` file in the repo. `.editorconfig` sets 4-space indent, LF, max line 140, `android_studio` ktlint style.
-- **`coverageSummary` is a file-count ratio, not line coverage**: `(test files in app + core + feature + domain test source sets) / (app repository impls + app ViewModels + feature ViewModels + every :core main source file + domain repository interfaces + domain models)` must be ≥ 40% (currently 91.7%, 66/72 files). Adding a new domain model, ViewModel or `:core` file without a test can break the build even though nothing else changed.
+- **`coverageSummary` is a file-count ratio, not line coverage**: `(test files in app + core + feature + domain test source sets) / (app repository impls + app ViewModels + feature ViewModels + every :core main source file + domain repository interfaces + domain models)` must be ≥ 40% (currently 97.2%, 70/72 files). Adding a new domain model, ViewModel or `:core` file without a test can break the build even though nothing else changed.
 
 ## Module layout and its current reality
 
@@ -101,12 +101,15 @@ In-app language switch (`AppLanguage`: zh default, en, ja, ko, de, es, fr, pt, r
 - The home-screen widget reads DataStore keys `widget_book_title` / `widget_progress_percent`, written by `ReaderViewModel.updateWidgetSnapshot()`.
 - Native text selection (v54): long-press opens the in-house engine in `ReaderContent` (`ReaderParagraph` + `ReaderSelectionBar`), drag-extend and draggable handles; the action bar highlights / copies / bookmarks the exact range. `ReaderTextMapping` maps display offsets back to raw chapter offsets (pure, tested). Do NOT use the platform `SelectionContainer` hoisted-selection overload — it is `internal` through Compose 1.9.x.
 - Tap zones, swipes, double tap and long press are resolved by `ReaderBehavior` in `:core` from `GestureSettings`. Reader progress math lives in `ReaderProgressEngine` (feature:reader), session timing/EMA speed in `ReaderSessionTracker` (injectable clock).
+- **Reader controls auto-hide (issue #9)**: the overlay shows for 3s on entry, hides immediately when scrolling/paging/changing chapter, and toggles from the middle tap or the TalkBack custom action. Open dialogs, the overflow menu and a progress-slider drag pause the countdown; leaving one restarts the full 3s. The logic is `ReaderControlsAutoHideEffect` in `ReaderScreen`, pinned by `ReaderAutoHideTest`; do not replace it with `showControls = false` by default.
+- **Keep reader hot paths out of per-frame recomposition and `uiState` writes**: `ReaderContent` collects `scrollState.value` with `snapshotFlow` (never reads it in composition); the progress slider lives in its own `ReaderProgressPanel` recomposition scope; PAGED/comic fractions come from `ReaderViewModel.chapterFractionState` (`StateFlow`, since a plain property cannot drive `derivedStateOf`); `updatePosition()` publishes `currentPosition` on a 250ms UI tick and refreshes speed prediction every 1.5s.
 
 ### Compose
 
 - Never nest a `LazyColumn` inside another `LazyColumn` item — use a plain `Column` (unbounded-height crash).
 - `WheelViewModel.spin()` is a plain function that launches its own coroutine; don't call it from `LaunchedEffect` as if it were suspending.
-- Wheel animation is elapsed-time based (`System.nanoTime()` + `delay(16L)`); `WheelScreen` isolates `error`/`result` with `derivedStateOf` so 60 FPS `rotationAngle` updates don't recompose unrelated UI. Preserve both.
+- Wheel animation is elapsed-time based (`System.nanoTime()` + `delay(16L)`); `WheelScreen` isolates `error`/`result` with `derivedStateOf` and `WheelSpinner` reads rotation through `rotationProvider` inside `graphicsLayer`, so 60 FPS `rotationAngle` updates don't recompose unrelated UI. Preserve both.
+- `SettingsRepositoryImpl.appSettings` collapses unchanged projections with `distinctUntilChanged()` (widget snapshots and search history share its DataStore file); `AppShellViewModel.appSettings` only emits when theme/color/language fields change, so reader-setting or reminder writes do not recompose the navigation root. `BookCover` remembers its `ImageRequest` per context/path and `ReaderBackground` remembers its file check per path.
 
 ### Data
 
@@ -130,7 +133,7 @@ The project is offline-first and privacy-minded — keep it that way. v56.3/v56.
 
 ## Version bookkeeping
 
-`versionCode`/`versionName` live in `app/build.gradle.kts` (currently 5663 / "56.6.3") and `SettingsScreen` surfaces `BuildConfig.VERSION_NAME`. Releases are one commit per version with a matching `CHANGELOG.md` entry (`vNN.N.N: summary`); `ROADMAP.md` tracks the longer arc and the acknowledged tech debt. The latest release is v56.6.3; its search overhaul is described in the FTS5 persistence note above and in `CHANGELOG.md` (key points: `CjkTokenizer` fold + overlapping bigrams, phrase queries, `isSearchableQuery()` gate, `indexed_books` + `@ApplicationScope` maintenance, unified `SearchRepository.indexBook()`, backup/deletion index invalidation, LIKE/history escaping, cancellation rethrow, progress + match-offset highlighting, `sqlite-jdbc` `FullTextSearchEngineTest`, `SearchRepositoryImplTest`, `SearchViewModelTest`; test breadth 66/72 = 91.7%).
+`versionCode`/`versionName` live in `app/build.gradle.kts` (currently 5663 / "56.6.3") and `SettingsScreen` surfaces `BuildConfig.VERSION_NAME`. Releases are one commit per version with a matching `CHANGELOG.md` entry (`vNN.N.N: summary`); `ROADMAP.md` tracks the longer arc and the acknowledged tech debt. The latest release is v56.6.3; its search overhaul is described in the FTS5 persistence note above and in `CHANGELOG.md` (key points: `CjkTokenizer` fold + overlapping bigrams, phrase queries, `isSearchableQuery()` gate, `indexed_books` + `@ApplicationScope` maintenance, unified `SearchRepository.indexBook()`, backup/deletion index invalidation, LIKE/history escaping, cancellation rethrow, progress + match-offset highlighting, `sqlite-jdbc` `FullTextSearchEngineTest`, `SearchRepositoryImplTest`, `SearchViewModelTest`; test breadth 70/72 = 97.2%).
 
 **v56.6.2 static-review findings #1-#4 (2026-08-20)** — from `SECURITY_REVIEW_2026-08-20.md`, a third-party static review baselined on v56.6.1:
 - **A `ContentResolver` `DISPLAY_NAME` is attacker-controlled input, not a file name.** `getFileName()` returned it verbatim and `copyFileToInternal()` put it straight into `File(booksDir, fileName)`. A malicious app sends `ACTION_VIEW`, its own provider answers `../../databases/flowreader_db`, and the import overwrites the Room DB — or `datastore/settings.preferences_pb`. Nothing in between ever doubted the string.

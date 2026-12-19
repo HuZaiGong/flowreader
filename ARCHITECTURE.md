@@ -102,7 +102,7 @@ reader/{bookId}?chapterIndex={chapterIndex}
 
 - `./gradlew testDebugUnitTest`：`:app`、`:core`、`:domain`、`:feature:reader` 的 JVM 测试。FTS 行为由 `FullTextSearchEngineTest`（纯 JVM，经 `org.xerial:sqlite-jdbc` 对真实 FTS5 执行仓库 SQL 常量）把守，`FullTextSearchQueryTest` 仍校验 SQL 形状；索引生命周期与搜索界面交互分别由 `SearchRepositoryImplTest`、`SearchViewModelTest` 覆盖。
 - `./gradlew verifyKotlinStyle`：除 `:app` 外的 ktlint，加上全仓 `.kt`/`.kts` Tab 与行尾空白门禁。
-- `./gradlew coverageSummary`：文件数量比，不是行覆盖率；当前门槛为 40%，现为 91.7%（66/72）。分母包含 `:core` 主源文件、domain 模型/接口、app 仓库实现和 ViewModel。
+- `./gradlew coverageSummary`：文件数量比，不是行覆盖率；当前门槛为 40%，现为 97.2%（70/72）。分母包含 `:core` 主源文件、domain 模型/接口、app 仓库实现和 ViewModel。
 - `./gradlew recordRoborazziDebug` / `verifyRoborazziDebug`：Robolectric JVM 截图基准，基准位于 `app/src/test/snapshots/`。
 - `./gradlew performanceBaseline`：构建 debug/release 并比较 APK 体积，然后重写 `baseline/apk-size.properties`；判断体积变化前先做 clean build。
 

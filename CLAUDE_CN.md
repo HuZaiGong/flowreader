@@ -44,7 +44,7 @@ FlowReader（心流阅读）是离线优先的 Android 电子书阅读器：Jetp
 
 - **ktlint 跳过 `:app`。** 根 `build.gradle.kts` 的 `subprojects` 块对除 `:app` 以外的每个模块启用 ktlint。`:app` 模块的 Kotlin 只受 `verifyKotlinStyle` 内那道空白字符门禁约束——仓库里任何 `.kt`/`.kts` 文件出现 Tab 或行尾空格，都会让整个构建失败。`.editorconfig` 规定：4 空格缩进、LF 换行、140 字符行宽、`android_studio` ktlint 风格。
 
-- **`coverageSummary` 是文件数量比，不是行覆盖率。** 分子：`app`/`core`/`feature:*`/`domain` 四个测试源集里的测试文件。分母：app 的 `data/repository/*Repository*.kt` + app 的 `ui/screens/**/*ViewModel.kt` + feature 的 `*ViewModel.kt` + **`:core` 的全部主源文件** + `domain/repository/*.kt` + `domain/model/*.kt`。当前 66/72 = 91.7%（25 个 app + 18 个 core + 4 个 feature + 19 个 domain 测试）。注意 `AppShellViewModel` 在 `ui/` 而非 `ui/screens/`，不在分母里；`:feature:*` 的 main 源文件也不在分母里，只有它们的测试计入分子。仅仅新增一个 `:core` 文件、一个 domain 模型或一个 ViewModel 而不配上对应测试，就足以让构建失败。
+- **`coverageSummary` 是文件数量比，不是行覆盖率。** 分子：`app`/`core`/`feature:*`/`domain` 四个测试源集里的测试文件。分母：app 的 `data/repository/*Repository*.kt` + app 的 `ui/screens/**/*ViewModel.kt` + feature 的 `*ViewModel.kt` + **`:core` 的全部主源文件** + `domain/repository/*.kt` + `domain/model/*.kt`。当前 70/72 = 97.2%（29 个 app + 18 个 core + 4 个 feature + 19 个 domain 测试）。注意 `AppShellViewModel` 在 `ui/` 而非 `ui/screens/`，不在分母里；`:feature:*` 的 main 源文件也不在分母里，只有它们的测试计入分子。仅仅新增一个 `:core` 文件、一个 domain 模型或一个 ViewModel 而不配上对应测试，就足以让构建失败。
 
 - **基准截图已入库。** Roborazzi 1.40 + Robolectric 跑在 JVM 上（不需要模拟器）；两张基准图在 `app/src/test/snapshots/`（`library_shelf_light.png`、`library_skeleton_dark.png`）。截图 API 是 `captureRoboImage(filePath = "src/test/snapshots/<name>.png") { content }` 搭配 `@GraphicsMode(NATIVE)`——1.40 已经没有 `RoborazziRule` 了。插件只在 `:app` 启用。任何有意的视觉改动都需要跑 `recordRoborazziDebug` 并提交新的 PNG。
 
@@ -101,6 +101,13 @@ FlowReader（心流阅读）是离线优先的 Android 电子书阅读器：Jetp
 主题在 NavHost 层由 `:core` 的 `FlowTheme` 统一应用一次（`AppThemeMode` LIGHT/DARK/FOLLOW_SYSTEM × `ColorSource` BRAND/DYNAMIC/CUSTOM）——不要给单个屏幕再包一层主题。三种来源读的是 `AppSettings` 的三个不同字段：BRAND 读 `colorPreset`（12 个 `AppColorPreset` 之一），CUSTOM 读 `customSeedArgb`，DYNAMIC 两者都不读。底部标签只有书库 / 统计 / 设置；转盘、笔记、书单与 OPDS 都是从书库顶栏进入的次级页面。v55 起外壳是自适应的：宽度 ≥ 600dp 时把底栏换成手写的导航栏（navigation rail），因为 `NavigationSuiteScaffold` 需要 Material3 1.4，而后者又需要 Compose 1.9+。
 
 窗口 inset 的契约只在 `FlowShellScaffold` 一处：外壳设 `contentWindowInsets = WindowInsets(0,0,0,0)` **并**加 `.consumeWindowInsets(paddingValues)`，因为 `Modifier.padding()` 只应用 inset 而不消费它，否则 9 个嵌套页面会把状态栏 inset 再加一遍（112dp 而非 88dp）。同理，接受 `modifier` 的包装组件必须在**每个**分支上都应用它——`FlowStateHost` 的成功分支曾是裸的 `content()`，导致页面一有数据就顶穿到 `TopAppBar` 底下。
+
+## 阅读器与性能约束
+
+- **阅读器控制栏自动隐藏（issue #9）**：进入阅读器先短暂显示 3 秒，随后自动收起；正文开始滚动、翻页或切章时立即隐藏；点击屏幕中间（`TOGGLE_CONTROLS`）或 TalkBack 自定义操作可随时切换。章节列表、设置、搜索、书签、标注、分享对话框、溢出菜单或进度条拖动期间暂停计时，关闭或松手后重新计满 3 秒。逻辑位于 `ReaderScreen` 的 `ReaderControlsAutoHideEffect`，由 `ReaderAutoHideTest` 把守；不得以默认 `showControls = false` 代替。
+- **阅读器高频路径不得逐帧重组或写 `uiState`**：`ReaderContent` 以 `snapshotFlow` 收集 `scrollState.value`（绝不在组合中读取）；进度滑块隔离在独立 `ReaderProgressPanel` 重组作用域；页面模式的章节比例来自 `ReaderViewModel.chapterFractionState`（`StateFlow`，普通字段无法驱动 `derivedStateOf`）；`updatePosition()` 按 250ms UI 节拍发布 `currentPosition`，速度预测每 1.5 秒刷新。
+- `WheelViewModel.spin()` 是普通函数，内部自己启动协程；不要把它当挂起函数从 `LaunchedEffect` 里调。转盘动画用 `System.nanoTime()` 加 `delay(16L)`——保持基于实际流逝时间的动画，不要改成固定步长循环。`WheelScreen` 用 `derivedStateOf` 把 `error`/`result` 隔离开，`WheelSpinner` 通过 `rotationProvider` 在 `graphicsLayer` 中读取旋转角，好让 60 FPS 的 `rotationAngle` 更新不会重组无关 UI。
+- `SettingsRepositoryImpl.appSettings` 以 `distinctUntilChanged()` 折叠未变化的投影（小组件快照与搜索历史共用该 DataStore 文件）；`AppShellViewModel.appSettings` 仅在主题/配色/语言字段变化时发射，避免阅读设置或提醒写入重组导航根。`BookCover` 按 context/路径记忆 `ImageRequest`，`ReaderBackground` 按路径记忆文件检查。
 
 ## 安全硬约束（摘要）
 

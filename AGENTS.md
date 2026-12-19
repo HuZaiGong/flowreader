@@ -13,7 +13,7 @@ Gradle 模块：`:app`、`:core`、`:data`、`:domain`、`:feature:library`、`:
 - `./gradlew verifyKotlinStyle`——对**除 `:app` 外**的全部模块执行 ktlint（根 `build.gradle.kts` 的 `subprojects` 块），并对全仓**所有** `.kt`/`.kts` 施加轻量空白字符闸门：凡出现制表符或行尾空白，构建即失败。ktlint 强制执行 140 字符行宽，能在单行放下的签名不得折行。
 - `./gradlew recordRoborazziDebug`——于 `app/src/test/snapshots/` 下录制截图金样；`./gradlew verifyRoborazziDebug` 为 CI 闸门。Roborazzi 1.40 + Robolectric 运行于 JVM（`@GraphicsMode(NATIVE)`）；捕获 API 为 `captureRoboImage(filePath = "src/test/snapshots/<name>.png") { content }`——1.40 已无 `RoborazziRule`。现有金样：`library_shelf_light.png`、`library_skeleton_dark.png`。
 - `./gradlew performanceBaseline`——构建 debug+release，依 `baseline/apk-size.properties` 打印 APK 体积（现为 debug 27687KB / release 11027KB），体积增大时告警，随后回写基线。该任务属 CI 环节。须警惕两个陷阱：其一，`PERF-WARNING` 只是 `println`，不会导致构建失败；其二，该任务**每次运行都会回写基线**，错误数字一经写入便成为新基准。**严禁凭增量构建的 APK 判断体积回归**：AGP 增量打包（zipflinger）替换 dex 条目而不重写归档，旧条目会留下空洞；同一会话十余次重建后，debug APK 的条目间填充高达 **1114KB，而干净构建仅 73KB**（`DebugProbesKt.bin` 前单个 933KB 空洞），表面“增长”1063KB，实际仅增 8KB。务必先执行 `clean assembleDebug`，或在一次性 `git worktree` 中作干净构建后再比对。
-- `./gradlew coverageSummary`——测试广度文件数量比（详见“测试策略”），下限 40%；现为 **91.7%（66/72 文件）**。
+- `./gradlew coverageSummary`——测试广度文件数量比（详见“测试策略”），下限 40%；现为 **97.2%（70/72 文件）**。
 - `./gradlew clean`——生成物/KSP 状态可疑时先行清理。
 - CI 位于 `.github/workflows/ci.yml`（`main` 分支 push/PR 触发），次序为：`verifyKotlinStyle` → `testDebugUnitTest` → `coverageSummary` → `assembleDebug` → `verifyRoborazziDebug` → `performanceBaseline`。未实际执行 Gradle 任务、未查阅 CI 结果，不得宣称检查已通过。
 
@@ -56,6 +56,7 @@ Gradle 模块：`:app`、`:core`、`:data`、`:domain`、`:feature:library`、`:
 - **`AppColorPreset.VIOLET` 系有意特殊处理**：`FlowColorPresets.schemeOf(VIOLET)` 原样返回手工调校的 `FlowLightColorScheme`/`FlowDarkColorScheme`，不经生成器。其为默认预设，若改走生成器，将令所有从未改动设置的用户整体变色，并移动 Roborazzi 金样。`FlowColorPresetsTest` 逐角色断言；不得“图省事”删去该分支。
 - **`SeedColorScheme`（`:core/util`，无 Compose）对任意种子色均保证每一组文字配对达 WCAG AA。** 它是对 M3 HCT 色调板的 HSL 近似，并非移植——`material-color-utilities` 不在依赖之列，`dynamicLightColorScheme` 只读取壁纸。单靠色调阶梯无法守住 AA（中等亮度种子会使 `onPrimary` 与 `primary` 同亮度），故各 `onX` 角色均朝背离其背景之方向扫掠，不足时回退黑/白。新增角色时，须对**其可能落脚的每一处表面**校验：`onSurfaceVariant` 须同时对照 `surfaceVariant` 与纯 `surface`，因全应用副标题均将其用于 `surface`。
 - 生成方案中的 error 角色固定，不由种子推导：红色错误属惯例。亦不设饱和度下限，故 `GRAPHITE` 保持中性。
+- `SettingsRepositoryImpl.appSettings` 须在映射结果上加 `distinctUntilChanged()`：该 DataStore 文件还保存小组件快照与搜索历史，无关写入不得向下游发射。`AppShellViewModel` 只在其消费的主题/配色/语言字段变化时发射，避免阅读设置或提醒写入重组导航根与整棵页面树；阅读器 `loadSettings()` 同样对 `defaultReadingSettings` 去重。
 - `updateColorPreset()` / `updateCustomSeedColor()` 须将 `COLOR_SOURCE` 与自身键写入**同一个 `edit{}`**。两次写入会发出中间态 `AppSettings`（新来源 + 旧颜色），主题随该流重组，界面将闪现上一套方案。
 - 调色工作室（`ColorStudioDialog`，`:app`）将色相环 + SV 方块、光谱条、亮度/饱和度条与十六进制输入框绑定至同一 HSV 状态。全部几何计算在 `:core` 的 `ColorWheelMath`（无 Compose、有测试）——逆映射差一，表现即“圆点不跟手”，唯有 JVM 单测可以低成本捕获。一次转盘手势驱动哪个控件，须在**按下时一次判定**并贯穿整个拖动；若逐次移动判定，SV 拖动一旦越过方块边缘，手势便会落入色相环。十六进制输入框是无障碍通路（Canvas 无法受 TalkBack 驱动）；各滑条同样携带 `setProgress` 语义。
 - 阅读器配色为 18 个 `ReaderPaletteId`（`domain/model/ReadingSettings.kt`）；实际颜色在 `:core` 的 `ReaderPalette.kt`。全部 18 套对比度于 `core/.../ReaderPaletteContrastTest` 中断言达 WCAG AA。
@@ -98,6 +99,8 @@ Gradle 模块：`:app`、`:core`、`:data`、`:domain`、`:feature:library`、`:
 - 阅读器正文样式必须取自 `:core`（`readerBodyStyle`、`paragraphSpacing`、`ReaderMetrics`）。硬编码 `bodyLarge` 曾令字体、自定义字体与段距设置全部失效，此乃 v52 前之教训。
 - `PageMode` 仅 `SLIDE` / `PAGED` / `NONE`，三者均已渲染：`SLIDE` 动画滚动章节，`PAGED` 以 `HorizontalPager` 渲染实测分页（`PagedReader`；`ChapterPaginator` 按原始偏移拆分超长段落，确保高亮/书签区间重分页后不漂移），`NONE` 直跳。**不得先行添加未实现之模式**——v52 的 `SIMULATION`/`CURL` 假实现已被清除，`docs/page_turn_evaluation.md`（v56）已定调模拟翻页不实现。漫画书用 `ComicReader`（SLIDE = 逐页滑动，NONE = 以 `LazyColumn` 虚拟化之纵列）。
 - 点击分区、滑动、双击与长按由 `:core` 的 `ReaderBehavior` 依 `GestureSettings` 裁决；自动夜间模式为一分钟节拍器，不得改为组合时读取 `Calendar`。
+- **阅读器控制栏自动隐藏（issue #9）**：进入阅读器先短暂显示 3 秒，随后自动收起；正文开始滚动、翻页或切章时立即隐藏；点击屏幕中间（`TOGGLE_CONTROLS`）或 TalkBack 自定义操作可随时切换。章节列表、设置、搜索、书签、标注、分享对话框、溢出菜单或进度条拖动期间暂停计时，关闭或松手后重新计满 3 秒。逻辑位于 `ReaderScreen` 的 `ReaderControlsAutoHideEffect`，不得以默认 `showControls = false` 代替（新用户需先看到入口），由 `ReaderAutoHideTest` 把守。
+- **阅读器高频路径不得逐帧重组或写 `uiState`**：`ReaderContent` 不得在组合中读取 `scrollState.value`，须以 `snapshotFlow` 收集位移并用 `rememberUpdatedState` 持有回调；`ReaderControls` 的进度滑块/百分比须隔离在独立 `ReaderProgressPanel` 重组作用域；页面模式的章节比例来自 `ReaderViewModel.chapterFractionState`（`StateFlow`，普通字段无法驱动 `derivedStateOf`）。`ReaderViewModel.updatePosition()` 对快速滚动仅按 250ms 节拍发布 `currentPosition`，速度预测按 1.5s 更新，不得恢复逐帧 `_uiState` 写入。
 - 滚动位置按章记于 `ReaderViewModel.chapterPositions`；`ReaderScreen` 的滚动恢复须与 `uiState.currentPosition` 对齐。
 - `FullTextSearch` 注入 `ReaderViewModel` 仅用于书内查询；打开书籍（非漫画）后由 `SearchRepository.indexBook(bookId)` 确保该书籍已索引，不得在阅读器内自行 delete/index。`SearchDialog` 与 `ReaderViewModel.searchInBook()` 共用 `CjkTokenizer.isSearchableQuery()` 闸门，命中以 `matchStart` / `matchLength` 高亮显示，偏移为 -1 时按原文渲染；跳转至匹配章节。
 - `TtsManager`（`util/TtsManager.kt`）封装 Android `TextToSpeech`，暴露 `StateFlow<TtsState>`；`ReaderViewModel` 观察之用于按钮状态，并在 `onCleared()` 中调用 `shutdown()`。朗读/暂停经 `ReaderTtsCoordinator`：字符模式下自 `currentPosition` 起，页模式下自本章开头起。须惰性初始化——进入阅读器不得启动 TTS 引擎。
@@ -113,7 +116,7 @@ Gradle 模块：`:app`、`:core`、`:data`、`:domain`、`:feature:library`、`:
 ## 八、界面与组合要则
 
 - 严禁在 `LazyColumn` 条目内再嵌 `LazyColumn`；嵌套列表用普通 `Column`（否则高度无界必崩）。
-- `WheelViewModel.spin()` 是普通函数，自行启动协程；不得在 `LaunchedEffect` 中把它当挂起函数调用。转盘动画以 `System.nanoTime()` 加 `delay(16L)` 依流逝时间推进——须保留此时间基准动画，不得改为定步循环。`WheelScreen` 以 `derivedStateOf` 隔离 `error`/`result`，使 60 FPS 的 `rotationAngle` 更新不会重组无关界面。
+- `WheelViewModel.spin()` 是普通函数，自行启动协程；不得在 `LaunchedEffect` 中把它当挂起函数调用。转盘动画以 `System.nanoTime()` 加 `delay(16L)` 依流逝时间推进——须保留此时间基准动画，不得改为定步循环。`WheelScreen` 以 `derivedStateOf` 隔离 `error`/`result`，`WheelSpinner` 通过 `rotationProvider` 在 `graphicsLayer` 绘制阶段读取旋转角，使 60 FPS 的 `rotationAngle` 更新不会重组转盘界面或无关 UI。
 - 书库筛选（分类 chips + 查询 + 排序）归于 `LibraryViewModel`；`selectedCategoryId` 必须反映于 `LibraryUiState`。批量操作每个动作发一条 SQL，经 `sealed LibraryMessage` 回报。
 - 全局搜索由独立 `SearchScreen` / `SearchViewModel` 驱动：进入时调用 `SearchRepository.requestIndexMaintenance()`，防抖后分别查 `searchBooks()` 与 `searchChapters()`，分页加载章节命中；界面显示索引进度与结果不完整提示，并在索引完成时自动重跑当前查询。结果必须包含来源书名，命中高亮由 `matchStart` / `matchLength` 经 `AnnotatedString` 渲染。书库不再内嵌全局搜索。
 - `BookParser` 读取上限：单章 EPUB 16MB、单张内嵌图 24MB、整本 TXT/MD/FB2/MOBI 文件 128MB；超限条目跳过或明确报错。
@@ -127,13 +130,14 @@ Gradle 模块：`:app`、`:core`、`:data`、`:domain`、`:feature:library`、`:
 - **不得写入同一组合中又读取的状态**——此为反向写入，Compose 须多跑一趟组合收敛，且在拖动的*每一帧*都如此。`ColorStudioDialog` 曾把十六进制输入框文本存于 `mutableStateOf`，并在组合期间由各取色回调重新赋值（v56.6.1）。通解是：状态中只保留*用户*的编辑（`null` 表示未编辑），并**推导**显示值——`val hexDisplay = hexDraft ?: ColorSpaces.toHexString(argb)`——回调解把草稿重置为 `null`，而不是写入新值。
 - 列表行的副标题必须以“决定该值是否生效的字段”为门，不能只看该值是否存在：自调色行曾读取 `customSeedArgb` 并宣称“使用中”，即便当时 `ColorSource` 为 `BRAND`（v56.6.1）。应为 `customSeedArgb?.takeIf { colorSource == ColorSource.CUSTOM }`。
 - 外壳级 inset 测试只能证明外壳。`ShellWindowInsetsTest.tabScreenAppliesEachInsetExactlyOnce` 在 v56.4.4 中仍为绿色，因其 `FakeScreen` 自加 `Box` padding，从未经过真正丢弃 padding 的 `FlowStateHost`。inset 回归测试必须复现**真实**组合链 `Scaffold` → `FlowStateHost` → 列表，不得以理想化替身充数。
+- `BookCover` 按 `context`/`coverPath` `remember` `ImageRequest`，`ReaderBackground` 按路径 `remember` 文件有效性检查，避免每次组合重复构造图片请求或执行磁盘 IO。
 
 ## 九、测试策略
 
 - CI 闸门仅跑 JVM 单测（无插桩测试闸门）。`:app` 测试使用 Robolectric（`unitTests.isIncludeAndroidResources = true`）；`:core` 设置 `unitTests.isReturnDefaultValues = true`。
-- 测试分布（截至 v56.6.3，共 66 文件）：`app/src/test` 25 文件（解析器、导入文件名、仓库、Provider、`ReaderTextMapping`、`LanTransferServer`/`LanTransferClient`、`CacheManager`、`FullTextSearchQueryTest`、`FullTextSearchEngineTest`、`SearchRepositoryImplTest`、`SearchViewModelTest`、`HighlightedSnippetTest`、`ShellWindowInsetsTest`、`FlowThemeStabilityTest`、Roborazzi 截图等）；`core/src/test` 18（色板对比度、`ReaderBehavior`、`ReaderCustomTheme`、`ColorSpaces`、`SeedColorScheme`、`ColorWheelMath`、`ReaderBackgroundImage`、`CjkTokenizer`、`SearchHistory`、`SqlLike`、`FlowColorPresets`、导出器/格式化器、度量等）；`domain/src/test` 19（模型行为——`ReadingSettings` 规范化、`ReadingListOrder`、`ReaderPaletteId` 迁移映射、`AppColorPreset`、`AppLanguage`、`SearchIndexProgress` 等）；`feature/reader/src/test` 4 文件（`ChapterPaginator`、`ReaderProgressEngine`、`ReaderSessionTracker`、`ReaderPositionUnit`）。
+- 测试分布（当前共 70 文件）：`app/src/test` 29 文件（解析器、导入文件名、仓库、Provider、`ReaderTextMapping`、`ReaderAutoHideTest`、`LanTransferServer`/`LanTransferClient`、`CacheManager`、`FullTextSearchQueryTest`、`FullTextSearchEngineTest`、`SearchRepositoryImplTest`、`SearchViewModelTest`、`SettingsRepositoryFlowTest`、`AppShellViewModelTest`、`WheelScreenTest`、`HighlightedSnippetTest`、`ShellWindowInsetsTest`、`FlowThemeStabilityTest`、Roborazzi 截图等）；`core/src/test` 18（色板对比度、`ReaderBehavior`、`ReaderCustomTheme`、`ColorSpaces`、`SeedColorScheme`、`ColorWheelMath`、`ReaderBackgroundImage`、`CjkTokenizer`、`SearchHistory`、`SqlLike`、`FlowColorPresets`、导出器/格式化器、度量等）；`domain/src/test` 19（模型行为——`ReadingSettings` 规范化、`ReadingListOrder`、`ReaderPaletteId` 迁移映射、`AppColorPreset`、`AppLanguage`、`SearchIndexProgress` 等）；`feature/reader/src/test` 4 文件（`ChapterPaginator`、`ReaderProgressEngine`、`ReaderSessionTracker`、`ReaderPositionUnit`）。
 - **ViewModel 原则上保持薄、业务规则抽成 `:core`/`:feature:*` 的纯类并测试**；`ui/screens/**` 的 ViewModel 照旧计入覆盖分母。唯一例外为 `SearchViewModelTest`（v56.6.3）：它覆盖防抖取消、`CancellationException` 放行、索引进度重跑、分页与搜索历史等异步交互，不构成“每个 ViewModel 都需写单测”的先例。新增 ViewModel 时仍应优先抽纯逻辑；确需验证异步交互时再作此类测试。
-- `coverageSummary` 是**文件数量比，不是行覆盖率**：`(app/core/feature/domain 测试源集中的测试文件数) / (app 仓库实现 + `ui/screens/**` ViewModel + :core 全部主源文件 + domain 仓库接口 + domain 模型)` 须 ≥ 40%。注意 `AppShellViewModel`（位于 `ui/` 而非 `ui/screens/`）不入分母。新增 domain 模型、ViewModel 或 `:core` 文件而不配测试，可使构建失败，纵使其他一无改动。现为 91.7%（66/72）。注意 `:feature:*` 主源文件**不入分母**，仅其测试计入分子。
+- `coverageSummary` 是**文件数量比，不是行覆盖率**：`(app/core/feature/domain 测试源集中的测试文件数) / (app 仓库实现 + `ui/screens/**` ViewModel + :core 全部主源文件 + domain 仓库接口 + domain 模型)` 须 ≥ 40%。注意 `AppShellViewModel`（位于 `ui/` 而非 `ui/screens/`）不入分母。新增 domain 模型、ViewModel 或 `:core` 文件而不配测试，可使构建失败，纵使其他一无改动。现为 97.2%（70/72）。注意 `:feature:*` 主源文件**不入分母**，仅其测试计入分子。
 - 截图金样：以 `recordRoborazziDebug` 录制，以 `verifyRoborazziDebug` 把关；值得钉住的新界面应在 `app/src/test/snapshots/` 下补金样。已提交的两张金样仅捕获 `BookCover` 与 `BookShelfSkeleton`——不含 `Scaffold`、无 App Bar——故截图闸门对布局/inset 回归一无所知。此类回归须以实测布局断言（`assertTopPositionInRootIsEqualTo` / `getBoundsInRoot`，参照 `ShellWindowInsetsTest`）把守。
 
 ## 十、安全红线

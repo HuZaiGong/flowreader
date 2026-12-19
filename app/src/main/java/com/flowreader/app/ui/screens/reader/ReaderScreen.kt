@@ -19,8 +19,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -59,6 +63,7 @@ import com.flowreader.app.ui.screens.reader.components.ReaderSettingsSheet
 import com.flowreader.app.ui.screens.reader.components.SearchDialog
 import com.flowreader.app.ui.screens.reader.components.ShareProgressDialog
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filter
 import java.util.Calendar
 
 @Composable
@@ -72,6 +77,9 @@ fun ReaderScreen(
     val view = LocalView.current
     val settings = uiState.readingSettings
     val defaultBookmarkLabel = stringResource(R.string.reader_bookmark_default)
+    var isProgressDragging by remember { mutableStateOf(false) }
+    var isOverflowExpanded by remember { mutableStateOf(false) }
+    var isProgrammaticScroll by remember { mutableStateOf(false) }
 
     // GetContent rather than OpenDocument: no persistable permission is needed because the importer
     // copies the image into filesDir straight away and never touches the content:// uri again.
@@ -84,11 +92,25 @@ fun ReaderScreen(
     LaunchedEffect(uiState.scrollRequestVersion) {
         if (settings.pageMode == PageMode.PAGED) return@LaunchedEffect
         val target = uiState.currentPosition.coerceAtLeast(0)
-        if (settings.pageMode == PageMode.SLIDE) {
-            contentScrollState.animateScrollTo(target)
-        } else {
-            contentScrollState.scrollTo(target)
+        isProgrammaticScroll = true
+        try {
+            if (settings.pageMode == PageMode.SLIDE) {
+                contentScrollState.animateScrollTo(target)
+            } else {
+                contentScrollState.scrollTo(target)
+            }
+        } finally {
+            isProgrammaticScroll = false
         }
+    }
+
+    // Reading starts as soon as the text scrolls; hide the overlay immediately. Programmatic
+    // chapter restores above must not count as reading activity.
+    LaunchedEffect(contentScrollState, settings.pageMode) {
+        if (settings.pageMode == PageMode.PAGED) return@LaunchedEffect
+        snapshotFlow { !isProgrammaticScroll && contentScrollState.isScrollInProgress }
+            .filter { it }
+            .collect { viewModel.hideControls() }
     }
 
     // Auto night mode is re-evaluated every minute, so 19:00 actually arrives while reading.
@@ -144,33 +166,62 @@ fun ReaderScreen(
         }
     }
 
-    fun dispatchGesture(action: GestureAction) {
-        when (action) {
-            GestureAction.PREVIOUS_PAGE -> viewModel.goToPreviousChapter()
-            GestureAction.NEXT_PAGE -> viewModel.goToNextChapter()
-            GestureAction.TOGGLE_CONTROLS -> viewModel.toggleControls()
-            GestureAction.SHOW_SETTINGS -> viewModel.showSettings(true)
-            GestureAction.SHOW_BOOKMARKS -> viewModel.showBookmarks(true)
-            GestureAction.SHOW_TOC -> viewModel.showChapterList(true)
-            GestureAction.ADD_BOOKMARK -> viewModel.addBookmark("第 ${uiState.currentChapterIndex + 1} 章书签")
-            GestureAction.NONE -> Unit
+    // Remembered so frequent uiState emissions cannot recreate every reader callback and defeat
+    // skipping. The bookmark label reads the latest chapter index at gesture time, not capture time.
+    val dispatchGesture: (GestureAction) -> Unit = remember(viewModel) {
+        { action ->
+            when (action) {
+                GestureAction.PREVIOUS_PAGE -> {
+                    viewModel.goToPreviousChapter()
+                    viewModel.hideControls()
+                }
+                GestureAction.NEXT_PAGE -> {
+                    viewModel.goToNextChapter()
+                    viewModel.hideControls()
+                }
+                GestureAction.TOGGLE_CONTROLS -> viewModel.toggleControls()
+                GestureAction.SHOW_SETTINGS -> viewModel.showSettings(true)
+                GestureAction.SHOW_BOOKMARKS -> viewModel.showBookmarks(true)
+                GestureAction.SHOW_TOC -> viewModel.showChapterList(true)
+                GestureAction.ADD_BOOKMARK -> {
+                    val chapterIndex = viewModel.uiState.value.currentChapterIndex
+                    viewModel.addBookmark("第 ${chapterIndex + 1} 章书签")
+                }
+                GestureAction.NONE -> Unit
+            }
         }
     }
 
     val fontFamily = rememberReaderFontFamily(settings)
     val shareCardLabel = stringResource(R.string.reader_share_card_chooser)
 
-    // Derived so scroll updates repaint only the control layer, never the body. In PAGED mode
-    // the page fraction comes from the ViewModel instead of the (unused) scroll state.
-    val chapterFraction: Float by remember(settings.pageMode) {
+    // Derived so scroll updates repaint only the progress layer, never the body. PAGED and comic
+    // pages publish their fraction from the ViewModel; text scrolling derives it from scrollState.
+    // Page fractions must be snapshot state, not a plain ViewModel property read inside the lambda.
+    val pageFractionState = viewModel.chapterFractionState.collectAsState()
+    val usePageFraction = settings.pageMode == PageMode.PAGED || uiState.book?.format == BookFormat.COMIC
+    val chapterFraction: Float by remember(usePageFraction) {
         derivedStateOf {
-            if (settings.pageMode == PageMode.PAGED) {
-                viewModel.currentChapterFraction
+            if (usePageFraction) {
+                pageFractionState.value
             } else {
                 ReadingProgress.scrollFraction(contentScrollState.value, contentScrollState.maxValue)
             }
         }
     }
+
+    val controlsVisible = uiState.showControls && uiState.error == null && !uiState.isLoading
+    val controlsAutoHidePaused = isProgressDragging || isOverflowExpanded ||
+        uiState.showChapterList || uiState.showSearch || uiState.showSettings ||
+        uiState.showAnnotations || uiState.showBookmarks || uiState.shareText != null
+
+    // Per issue #9 the bars appear on entry, then get out of the way while reading. Any dialog,
+    // the overflow menu or a slider drag pauses the countdown; leaving one restarts it in full.
+    ReaderControlsAutoHideEffect(
+        visible = controlsVisible,
+        paused = controlsAutoHidePaused,
+        onAutoHide = { viewModel.hideControls() }
+    )
 
     val toggleControlsLabel = stringResource(R.string.reader_toggle_controls)
     ReaderBackground(
@@ -209,9 +260,13 @@ fun ReaderScreen(
                             dispatchGesture(ReaderBehavior.tapAction(offset.x, size.width, settings))
                         },
                         onHorizontalDrag = { drag -> dispatchGesture(ReaderBehavior.swipeAction(drag, settings)) },
-                        onPageVisible = { index -> viewModel.setCurrentComicPage(index) },
+                        onPageVisible = { index ->
+                            val changed = index != viewModel.uiState.value.currentChapterIndex
+                            viewModel.setCurrentComicPage(index)
+                            if (changed) viewModel.hideControls()
+                        },
                         onPositionChanged = { position ->
-                            val total = uiState.chapters.size
+                            val total = viewModel.uiState.value.chapters.size
                             val fraction = if (total > 1) position.toFloat() / (total - 1) else 0f
                             viewModel.updatePosition(position, fraction)
                         }
@@ -237,7 +292,11 @@ fun ReaderScreen(
                         fontFamily = fontFamily,
                         annotations = uiState.annotations,
                         currentPosition = uiState.currentPosition,
-                        onPageChanged = { page, fraction -> viewModel.updatePosition(page, fraction) },
+                        onPageChanged = { page, fraction ->
+                            val changed = page != viewModel.uiState.value.currentPosition
+                            viewModel.updatePosition(page, fraction)
+                            if (changed) viewModel.hideControls()
+                        },
                         onMiddleTap = { viewModel.toggleControls() },
                         onDoubleTap = { dispatchGesture(settings.gestureSettings.doubleTapAction) },
                         onHorizontalDrag = { drag ->
@@ -280,23 +339,25 @@ fun ReaderScreen(
         }
 
         AnimatedVisibility(
-            visible = uiState.showControls && uiState.error == null && !uiState.isLoading,
+            visible = controlsVisible,
             enter = fadeIn(tween(FlowMotion.QUICK_MS)) + slideInVertically(tween(FlowMotion.QUICK_MS)) { -it / 4 },
             exit = fadeOut(tween(FlowMotion.QUICK_MS)) + slideOutVertically(tween(FlowMotion.QUICK_MS)) { -it / 4 }
         ) {
+            val chapters = uiState.chapters
+            val currentChapterIndex = uiState.currentChapterIndex
             ReaderControls(
                 bookTitle = uiState.book?.title ?: "",
                 chapterTitle = uiState.currentChapter?.title ?: "",
-                currentChapter = uiState.currentChapterIndex + 1,
-                totalChapters = uiState.chapters.size,
+                currentChapter = currentChapterIndex + 1,
+                totalChapters = chapters.size,
                 progressProvider = {
-                    ReadingProgress.fraction(uiState.currentChapterIndex, chapterFraction, uiState.chapters.size)
+                    ReadingProgress.fraction(currentChapterIndex, chapterFraction, chapters.size)
                 },
                 isTtsPlaying = uiState.isTtsPlaying,
                 palette = palette,
                 chapterTitleAt = { fraction ->
-                    val index = ReadingProgress.chapterAt(fraction, uiState.chapters.size)
-                    uiState.chapters.getOrNull(index)?.title ?: "第 ${index + 1} 章"
+                    val index = ReadingProgress.chapterAt(fraction, chapters.size)
+                    chapters.getOrNull(index)?.title ?: "第 ${index + 1} 章"
                 },
                 onBackClick = onBackClick,
                 onChapterClick = { viewModel.showChapterList(true) },
@@ -307,7 +368,9 @@ fun ReaderScreen(
                 onImmersiveClick = { viewModel.toggleImmersiveMode() },
                 onShareClick = { viewModel.shareProgress() },
                 onSettingsClick = { viewModel.showSettings(true) },
-                onProgressCommit = { viewModel.goToProgress(it) }
+                onProgressCommit = { viewModel.goToProgress(it) },
+                onProgressDraggingChange = { isProgressDragging = it },
+                onOverflowExpandedChange = { isOverflowExpanded = it }
             )
         }
 
@@ -408,6 +471,31 @@ fun ReaderScreen(
                     viewModel.clearShareText()
                 }
             )
+        }
+    }
+}
+
+/** How long the reader control overlay stays visible after it appears. */
+internal const val READER_CONTROLS_AUTO_HIDE_MS = 3_000L
+
+/**
+ * Auto-hides the reader controls after [delayMs] while [visible] and not [paused]. Changing
+ * [paused] or [visible] restarts the countdown, so closing a dialog or releasing the progress
+ * slider gives the reader a fresh window before the bars disappear. [onAutoHide] is observed
+ * through [rememberUpdatedState] so an unstable callback cannot restart the timer on recomposition.
+ */
+@Composable
+internal fun ReaderControlsAutoHideEffect(
+    visible: Boolean,
+    paused: Boolean,
+    onAutoHide: () -> Unit,
+    delayMs: Long = READER_CONTROLS_AUTO_HIDE_MS
+) {
+    val latestOnAutoHide = rememberUpdatedState(onAutoHide)
+    LaunchedEffect(visible, paused, delayMs) {
+        if (visible && !paused) {
+            delay(delayMs)
+            latestOnAutoHide.value()
         }
     }
 }

@@ -70,7 +70,7 @@ v56.6.3 对全项目搜索路径实施整体整改，根因是 FTS5 默认 `unic
 - 索引生命周期归 `SearchRepository`：完成标记存于 `indexed_books`（最后写入）、schema 版本由 `PRAGMA user_version` 记录（当前 2），维护任务运行于 `@ApplicationScope`，`requestIndexMaintenance()` / `awaitIndexReady()` / `jobMutex` 折叠并发；`indexBook(bookId, force = false)` 统一承接阅读器索引，漫画不索引。
 - 同步修复：取消异常误报为搜索失败、备份恢复后旧索引残留、删除书籍未清理索引、`LIKE` 通配符注入、搜索历史分隔符破坏、`indexChapter()` 改用事务内 DELETE 后 INSERT。
 - 搜索界面新增索引进度提示与命中偏移高亮（9 种语言文案齐备）。
-- 测试补齐：新增 `FullTextSearchEngineTest`（`sqlite-jdbc` 对真实 FTS5 执行仓库 SQL 常量）、`SearchRepositoryImplTest`、`SearchViewModelTest`、`HighlightedSnippetTest`、`CjkTokenizerTest`、`SearchHistoryTest`、`SqlLikeTest`、`SearchIndexProgressTest` 共 8 个测试文件；测试广度 85.3%（58/68）→ 91.7%（66/72）。
+- 测试补齐：新增 `FullTextSearchEngineTest`（`sqlite-jdbc` 对真实 FTS5 执行仓库 SQL 常量）、`SearchRepositoryImplTest`、`SearchViewModelTest`、`HighlightedSnippetTest`、`CjkTokenizerTest`、`SearchHistoryTest`、`SqlLikeTest`、`SearchIndexProgressTest` 共 8 个测试文件；测试广度 85.3%（58/68）→ 91.7%（66/72）；后续性能回归测试补至 97.2%（70/72）。
 
 ### 流程债
 
@@ -143,7 +143,7 @@ v56.6.3 对全项目搜索路径实施整体整改，根因是 FTS5 默认 `unic
 - [x] **转盘降级**：从底部一级 Tab 移出，改挂书架 overflow，底部导航收敛为 3 项
 - [x] **错误必达用户**：书架导入失败不再被静默丢弃
 - [x] **千章详情页性能**：章节扁平化为 `LazyColumn` items
-- [x] **门禁口径修正 + 测试广度 ≥ 40%**：`coverageSummary` 覆盖 `:core`/`:feature`，当前（v56.6.3）为 91.7%（66/72）
+- [x] **门禁口径修正 + 测试广度 ≥ 40%**：`coverageSummary` 覆盖 `:core`/`:feature`，当前（v56.6.3）为 97.2%（70/72）
 - [x] **对比度自动化断言**：阅读色板与品牌配色的 WCAG AA 正文对比度纳入单测
 
 ### v53 — 组件库、状态统一与书籍管理进阶

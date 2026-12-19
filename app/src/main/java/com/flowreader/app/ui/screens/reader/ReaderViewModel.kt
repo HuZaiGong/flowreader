@@ -113,11 +113,24 @@ class ReaderViewModel @Inject constructor(
     private var lastPredictionUpdateTime: Long = 0
     private var lastWidgetProgressPercent: Int = -1
     private var chapterFraction: Float = 0f
+    private val _chapterFraction = MutableStateFlow(0f)
     private val chapterPositions = mutableMapOf<Int, Int>()
+    private var eyeProtectionIntervalMinutes: Int = ReadingSettings().eyeProtectionIntervalMinutes
 
-    /** Latest fraction through the open chapter; the controls layer reads it for the slider. */
-    val currentChapterFraction: Float
-        get() = chapterFraction
+    /**
+     * Latest fraction through the open chapter for page-index modes (PAGED and comics). Exposed as
+     * state so the controls follow page turns; the old plain property was read inside derivedStateOf
+     * without any snapshot dependency and stayed frozen at its initial value.
+     */
+    val chapterFractionState: StateFlow<Float> = _chapterFraction.asStateFlow()
+
+    private fun setChapterFraction(fraction: Float, publish: Boolean = true) {
+        val normalized = if (fraction.isNaN()) 0f else fraction.coerceIn(0f, 1f)
+        chapterFraction = normalized
+        if (publish && _chapterFraction.value != normalized) {
+            _chapterFraction.value = normalized
+        }
+    }
 
     private val positionUpdateIntervalMs = 250L
     private val predictionUpdateIntervalMs = 1_500L
@@ -219,11 +232,16 @@ class ReaderViewModel @Inject constructor(
     private fun loadSettings() {
         viewModelScope.launch {
             settingsRepository.appSettings
+                .map { it.defaultReadingSettings }
+                .distinctUntilChanged()
                 .collect { settings ->
                     _uiState.update {
-                        it.copy(readingSettings = settings.defaultReadingSettings)
+                        it.copy(readingSettings = settings)
                     }
-                    startEyeProtectionTimer()
+                    if (settings.eyeProtectionIntervalMinutes != eyeProtectionIntervalMinutes) {
+                        eyeProtectionIntervalMinutes = settings.eyeProtectionIntervalMinutes
+                        startEyeProtectionTimer()
+                    }
                 }
         }
     }
@@ -315,7 +333,7 @@ class ReaderViewModel @Inject constructor(
         val state = _uiState.value
         if (state.book?.format != BookFormat.COMIC || index !in state.chapters.indices || index == state.currentChapterIndex) return
         val progress = progressEngine.fraction(index, 0f, state.chapters.size)
-        chapterFraction = 0f
+        setChapterFraction(0f)
         _uiState.update {
             it.copy(
                 currentChapterIndex = index,
@@ -355,7 +373,7 @@ class ReaderViewModel @Inject constructor(
 
             val restoredPosition = (positionOverride ?: chapterPositions[index] ?: if (index == state.book?.currentChapter) state.book.currentPosition else 0)
                 .coerceAtLeast(0)
-            chapterFraction = 0f
+            setChapterFraction(0f)
             val progress = progressEngine.fraction(index, 0f, state.chapters.size)
 
             bookRepository.updateReadingProgress(bookId, index, restoredPosition, progress)
@@ -401,10 +419,10 @@ class ReaderViewModel @Inject constructor(
     fun updatePosition(position: Int, chapterScrollFraction: Float = chapterFraction) {
         val state = _uiState.value
         if (position < 0) return
-        chapterFraction = if (chapterScrollFraction.isNaN()) 0f else chapterScrollFraction.coerceIn(0f, 1f)
+        val pageUnits = positionIsPageIndex
+        setChapterFraction(chapterScrollFraction, publish = pageUnits)
         val now = System.currentTimeMillis()
         chapterPositions[state.currentChapterIndex] = position
-        val pageUnits = positionIsPageIndex
 
         // A page index moves by 1 per turn, so the 200-character scroll threshold can never fire;
         // any page change is significant on its own.
@@ -429,16 +447,18 @@ class ReaderViewModel @Inject constructor(
                 charsPerPage = charsPerPage
             )
         }
-        _uiState.update { it.copy(readingSpeed = sessionTracker.readingSpeed) }
+        // Fast scrolls can pass the movement threshold every frame. Keep the per-frame path free
+        // of uiState writes: emit currentPosition only on the UI tick, and fold readingSpeed into
+        // the 1.5 s prediction update instead of recomposing the whole reader at 60 FPS.
+        if (now - lastUiPositionUpdateTime >= positionUpdateIntervalMs) {
+            lastUiPositionUpdateTime = now
+            _uiState.update { it.copy(currentPosition = position) }
+        }
 
         lastPositionUpdateTime = now
 
         val progress = progressEngine.fraction(state.currentChapterIndex, chapterFraction, state.chapters.size)
 
-        if (now - lastUiPositionUpdateTime >= positionUpdateIntervalMs) {
-            lastUiPositionUpdateTime = now
-            _uiState.update { it.copy(currentPosition = position) }
-        }
         debouncedSaveProgress(state.currentChapterIndex, position, progress)
         updateWidgetSnapshot(progress)
 
@@ -473,6 +493,7 @@ class ReaderViewModel @Inject constructor(
 
             _uiState.update {
                 it.copy(
+                    readingSpeed = sessionTracker.readingSpeed,
                     estimatedTimeRemaining = estimatedMinutes.toLong(),
                     sessionReadTime = sessionTime,
                     suggestedBreakTime = progressEngine.suggestedBreakMinutes(sessionTime)
@@ -701,18 +722,28 @@ class ReaderViewModel @Inject constructor(
         _uiState.update { it.copy(showControls = !it.showControls) }
     }
 
+    /** Hides the control overlay without emitting when it is already hidden. */
+    fun hideControls() {
+        if (!_uiState.value.showControls) return
+        _uiState.update { it.copy(showControls = false) }
+    }
+
     /**
      * Single entry point for every reader preference. The v51 ViewModel carried six near-identical
      * mutators; the settings sheet now hands back a whole [ReadingSettings].
      */
     fun updateReadingSettings(settings: ReadingSettings) {
-        val previousInterval = _uiState.value.readingSettings.eyeProtectionIntervalMinutes
+        val previous = _uiState.value.readingSettings
         _uiState.update { it.copy(readingSettings = settings) }
         viewModelScope.launch {
             settingsRepository.updateReadingSettings(settings)
         }
-        if (settings.eyeProtectionIntervalMinutes != previousInterval) {
+        if (settings.eyeProtectionIntervalMinutes != previous.eyeProtectionIntervalMinutes) {
+            eyeProtectionIntervalMinutes = settings.eyeProtectionIntervalMinutes
             startEyeProtectionTimer()
+        }
+        if (settings.pageMode != previous.pageMode) {
+            setChapterFraction(chapterFraction, publish = true)
         }
     }
 

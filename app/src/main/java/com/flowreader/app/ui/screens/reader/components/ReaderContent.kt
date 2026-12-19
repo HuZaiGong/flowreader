@@ -27,7 +27,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +66,7 @@ import com.flowreader.app.R
 import com.flowreader.app.domain.model.Annotation
 import com.flowreader.app.domain.model.Chapter
 import com.flowreader.app.domain.model.ReadingSettings
+import kotlinx.coroutines.flow.distinctUntilChanged
 import java.io.File
 import kotlin.math.max
 import kotlin.math.min
@@ -98,15 +101,21 @@ fun ReaderContent(
 ) {
     val paragraphs = remember(chapter.content) { chapter.content.split("\n\n") }
 
+    // Never read scrollState.value in composition: that invalidates ReaderContent every frame.
+    // Observe it in the snapshot stream instead, and hold the latest callback so a changed lambda
+    // does not restart the collection.
+    val latestOnPositionChanged = rememberUpdatedState(onPositionChanged)
+    LaunchedEffect(scrollState) {
+        snapshotFlow { scrollState.value }
+            .distinctUntilChanged()
+            .collect { position -> latestOnPositionChanged.value.invoke(position) }
+    }
+
     val bodyStyle = readerBodyStyle(settings, fontFamily, palette)
     val titleStyle = readerChapterTitleStyle(settings, fontFamily, palette)
     val headingStyle = readerHeadingStyle(settings, fontFamily, palette)
     val paragraphGap = paragraphSpacing(settings)
     val indentSp = ReaderMetrics.firstLineIndentSp(settings.fontSize, settings.firstLineIndent)
-
-    LaunchedEffect(scrollState.value) {
-        onPositionChanged(scrollState.value)
-    }
 
     BoxWithConstraints(
         modifier = modifier

@@ -109,7 +109,7 @@ cd flowreader
 ```bash
 ./gradlew verifyKotlinStyle      # ktlint（:app 模块除外）+ 全仓库空白字符检查
 ./gradlew testDebugUnitTest      # :app / :core / :domain / :feature:reader
-./gradlew coverageSummary        # 测试广度文件比 ≥ 40%（当前值 91.7%，66/72）
+./gradlew coverageSummary        # 测试广度文件比 ≥ 40%（当前值 97.2%，70/72）
 ./gradlew assembleDebug
 ./gradlew verifyRoborazziDebug   # 截图回归测试
 ./gradlew performanceBaseline    # APK 体积对比 baseline/apk-size.properties
