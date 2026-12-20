@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -66,7 +67,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -98,6 +98,7 @@ import com.flowreader.app.core.designsystem.token.FlowRadius
 import com.flowreader.app.core.designsystem.token.FlowSpacing
 import com.flowreader.app.core.util.FlowFormatters
 import com.flowreader.app.domain.model.Book
+import com.flowreader.app.ui.components.UsageGuideDialog
 import com.flowreader.app.domain.model.LibraryViewMode
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -231,6 +232,7 @@ fun LibraryScreen(
                                 onReadingLists = onReadingListsClick,
                                 onOpds = onOpdsClick,
                                 onWheel = onWheelClick,
+                                onUsageGuide = { viewModel.openUsageGuide() },
                                 onSettings = onSettingsClick
                             )
                         }
@@ -370,6 +372,10 @@ fun LibraryScreen(
         onDismiss = { batchAction = null },
         viewModel = viewModel
     )
+
+    if (uiState.showUsageGuide) {
+        UsageGuideDialog(onDismiss = { viewModel.dismissUsageGuide() })
+    }
 }
 
 private enum class BatchAction { DELETE, MOVE, EDIT, ADD_TO_LIST }
@@ -419,6 +425,7 @@ private fun LibraryOverflowMenu(
     onReadingLists: () -> Unit,
     onOpds: () -> Unit,
     onWheel: () -> Unit,
+    onUsageGuide: () -> Unit,
     onSettings: () -> Unit
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -478,6 +485,14 @@ private fun LibraryOverflowMenu(
             onClick = {
                 onDismiss()
                 onWheel()
+            }
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.library_usage_guide)) },
+            leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                onUsageGuide()
             }
         )
         DropdownMenuItem(

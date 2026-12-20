@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PauseCircle
@@ -79,15 +80,13 @@ fun ReaderControls(
     onSearchClick: () -> Unit,
     onImmersiveClick: () -> Unit,
     onShareClick: () -> Unit,
+    onGestureGuideClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onProgressCommit: (Float) -> Unit,
+    onProgressDraggingChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var overflowExpanded by remember { mutableStateOf(false) }
-    var isDragging by remember { mutableStateOf(false) }
-    var dragValue by remember { mutableFloatStateOf(0f) }
-    // Read through the provider so scroll updates repaint the bar without touching the body.
-    val sliderValue = if (isDragging) dragValue else progressProvider().coerceIn(0f, 1f)
 
     Box(modifier = modifier.fillMaxSize()) {
         TopAppBar(
@@ -144,7 +143,10 @@ fun ReaderControls(
                     IconButton(onClick = { overflowExpanded = true }) {
                         Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.action_more), tint = palette.text)
                     }
-                    DropdownMenu(expanded = overflowExpanded, onDismissRequest = { overflowExpanded = false }) {
+                    DropdownMenu(
+                        expanded = overflowExpanded,
+                        onDismissRequest = { overflowExpanded = false }
+                    ) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.reader_menu_settings)) },
                             leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
@@ -185,6 +187,14 @@ fun ReaderControls(
                                 onShareClick()
                             }
                         )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.reader_menu_gesture_guide)) },
+                            leadingIcon = { Icon(Icons.Default.Gesture, contentDescription = null) },
+                            onClick = {
+                                overflowExpanded = false
+                                onGestureGuideClick()
+                            }
+                        )
                     }
                 }
             },
@@ -194,61 +204,94 @@ fun ReaderControls(
                 .windowInsetsPadding(WindowInsets.statusBars)
         )
 
-        Surface(
+        ReaderProgressPanel(
+            progressProvider = progressProvider,
+            chapterTitleAt = chapterTitleAt,
+            onProgressCommit = onProgressCommit,
+            onDraggingChange = onProgressDraggingChange,
+            currentChapter = currentChapter,
+            totalChapters = totalChapters,
+            palette = palette,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+        )
+    }
+}
+
+/**
+ * The bottom progress panel is its own recomposition scope: scroll updates invalidate only this
+ * slider/percent area, never the top app bar or the reader body. [progressProvider] is intentionally
+ * invoked here, not in [ReaderControls].
+ */
+@Composable
+private fun ReaderProgressPanel(
+    progressProvider: () -> Float,
+    chapterTitleAt: (Float) -> String,
+    onProgressCommit: (Float) -> Unit,
+    onDraggingChange: (Boolean) -> Unit,
+    currentChapter: Int,
+    totalChapters: Int,
+    palette: ReaderPalette,
+    modifier: Modifier = Modifier
+) {
+    var isDragging by remember { mutableStateOf(false) }
+    var dragValue by remember { mutableFloatStateOf(0f) }
+    val sliderValue = if (isDragging) dragValue else progressProvider().coerceIn(0f, 1f)
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = palette.background.copy(alpha = 0.95f)
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.navigationBars),
-            color = palette.background.copy(alpha = 0.95f)
+                .padding(horizontal = FlowSpacing.lg, vertical = FlowSpacing.sm),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = FlowSpacing.lg, vertical = FlowSpacing.sm),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                if (isDragging) {
-                    Text(
-                        text = chapterTitleAt(dragValue),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = palette.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Slider(
-                    value = sliderValue,
-                    onValueChange = {
-                        isDragging = true
-                        dragValue = it
-                    },
-                    onValueChangeFinished = {
-                        isDragging = false
-                        onProgressCommit(dragValue)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = SliderDefaults.colors(
-                        thumbColor = palette.text,
-                        activeTrackColor = palette.text,
-                        inactiveTrackColor = palette.secondaryText.copy(alpha = 0.3f)
-                    )
+            if (isDragging) {
+                Text(
+                    text = chapterTitleAt(dragValue),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = palette.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "第 $currentChapter / $totalChapters 章",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.secondaryText
-                    )
-                    Text(
-                        text = FlowFormatters.percentPrecise(sliderValue),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.secondaryText
-                    )
-                }
+            }
+            Slider(
+                value = sliderValue,
+                onValueChange = {
+                    if (!isDragging) onDraggingChange(true)
+                    isDragging = true
+                    dragValue = it
+                },
+                onValueChangeFinished = {
+                    isDragging = false
+                    onDraggingChange(false)
+                    onProgressCommit(dragValue)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors = SliderDefaults.colors(
+                    thumbColor = palette.text,
+                    activeTrackColor = palette.text,
+                    inactiveTrackColor = palette.secondaryText.copy(alpha = 0.3f)
+                )
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "第 $currentChapter / $totalChapters 章",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.secondaryText
+                )
+                Text(
+                    text = FlowFormatters.percentPrecise(sliderValue),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.secondaryText
+                )
             }
         }
     }

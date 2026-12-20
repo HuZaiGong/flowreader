@@ -31,10 +31,12 @@ fun WheelScreen(
     onBackClick: () -> Unit,
     viewModel: WheelViewModel = hiltViewModel()
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiStateState = viewModel.uiState.collectAsState()
+    val uiState by uiStateState
 
-    val error by remember { derivedStateOf { uiState.error } }
-    val result by remember { derivedStateOf { uiState.result } }
+    // Keep the error/result reads explicit and isolated from the frequently animated rotation.
+    val error by remember { derivedStateOf { uiStateState.value.error } }
+    val result by remember { derivedStateOf { uiStateState.value.result } }
     val rotation = remember { Animatable(uiState.rotationAngle) }
 
     LaunchedEffect(uiState.spinRequestId) {
@@ -91,7 +93,7 @@ fun WheelScreen(
 
                     WheelSpinner(
                         items = uiState.items,
-                        rotationAngle = if (uiState.isSpinning) rotation.value else uiState.rotationAngle,
+                        rotationProvider = { if (uiState.isSpinning) rotation.value else uiState.rotationAngle },
                         size = 280.dp
                     )
                 }

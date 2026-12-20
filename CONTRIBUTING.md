@@ -18,7 +18,7 @@
 FlowReader 是一个有明确主张的项目：**离线优先、隐私优先**。与以下约束冲突的功能建议会被拒绝：
 
 - 不做账号、云同步、遥测、崩溃收集——这不是待办事项，而是设计决定
-- 全应用只有一个 `INTERNET` 权限，仅供局域网 OPDS 与局域网备份互传；不新增任何权限
+- 网络权限只有一个 `INTERNET`，仅供局域网 OPDS 与局域网备份互传；Manifest 中仍有仅针对旧版 Android 的 maxSdk 存储权限，不新增新的权限
 - 全应用无 WebView；不做任何形式的 DRM 破解
 
 建议在提功能前先读一遍 README 的「安全约束」一节。
@@ -54,11 +54,13 @@ CI（`.github/workflows/ci.yml`）严格按顺序跑以下六项，发往 `main`
 - **空白字符门禁**：全仓任意 `.kt` / `.kts` 文件中出现一个 tab 或行尾空格，整个构建就失败。`.editorconfig` 规定 4 空格缩进、LF 换行、行宽上限 140。
 - **`coverageSummary` 是文件数量比，不是行覆盖率**：新增一个领域模型或 `:core` 源文件却不加测试，就算别处一行没动也会挂。
 
+另外，`.github/workflows/android-emulator.yml` 在 GitHub 托管的 API 35 x86_64 AOSP 模拟器（KVM 加速）上运行 `app/src/androidTest` 仪器测试与 `.github/scripts/android-smoke.sh` 安装启动冒烟测试（覆盖真实 `MainActivity`、真实平台 SQLite 的 FTS4 检索等），并上传报告、日志与截图 artifact；本地无模拟器/真机时无需运行 `:app:connectedDebugAndroidTest`。该模拟器只验证 AOSP 行为，ARM64 与 OEM 真机兼容仍需发布前验收。
+
 ## 代码约定
 
 - 代码标识符与注释使用**英文**；用户可见文案走 `strings.xml`，需同时添加全部 9 种语言（默认中文 + en/ja/ko/de/es/fr/pt/ru）。无法提供全部译文时，请至少给出 zh + en 并在 PR 中注明。
 - 架构数据流：`Composable → ViewModel → domain 仓库接口 → data 实现 → Room DAO`。模块依赖方向只允许 `feature:* → core/domain`、`data → core/domain`、`app → 全部`；`:domain` 不得引入 app / Room / Compose / Hilt 任何依赖。
-- 项目**有意不给 ViewModel 写单测**：业务规则应抽取为纯函数/纯类放入 `:core` 或 `:feature:*`，在那里测试。
+- ViewModel 原则上保持薄：业务规则应抽取为纯函数/纯类放入 `:core` 或 `:feature:*` 并测试；确有异步交互需要验证时（如 `SearchViewModelTest`）也可直接为 ViewModel 补测。
 - Room schema 变更（当前 version 7）必须**手写迁移**，项目没有 `fallbackToDestructiveMigration()`。
 - 不新增 `!!`。
 - 逐条行为陷阱（FTS、进度单位、窗口 inset 等）见 `AGENTS.md`，动手前值得一读。
@@ -67,7 +69,7 @@ CI（`.github/workflows/ci.yml`）严格按顺序跑以下六项，发往 `main`
 
 以下是项目的硬约束，违反它们的 PR 会被拒绝：
 
-- 不新增任何权限；网络请求仅限局域网 OPDS 与局域网备份互传
+- 不新增权限；网络请求仅限局域网 OPDS 与局域网备份互传。旧版 Android 的 maxSdk 存储权限不应扩大适用范围
 - 不引入遥测、统计、崩溃收集、账号或云同步
 - 不引入 WebView；保持 FTS 查询与 HTML/Markdown 导出的转义
 - 不做 DRM 破解；保持导入路径的大小上限与 zip-slip 防护
@@ -102,7 +104,7 @@ By participating in this project you agree to abide by the [Code of Conduct](COD
 FlowReader is an opinionated project: **offline-first, privacy-minded**. Requests conflicting with the following constraints will be declined:
 
 - No accounts, no cloud sync, no telemetry, no crash collection — these are design decisions, not backlog items
-- The app holds a single `INTERNET` permission, used only for LAN OPDS and LAN backup transfer; no new permissions will be added
+- The app has one network permission, `INTERNET`, used only for LAN OPDS and LAN backup transfer. Legacy storage permissions are capped with `maxSdkVersion`; no new permissions will be added
 - No WebView anywhere; no DRM circumvention of any kind
 
 Please read the "安全约束 / Security constraints" section of the README before proposing a feature.
@@ -138,11 +140,13 @@ Run the full set locally before opening the PR. The two most common traps:
 - **Whitespace gate**: a single tab or trailing-space character in any `.kt`/`.kts` file fails the whole build. `.editorconfig` mandates 4-space indents, LF and a 140-char line cap.
 - **`coverageSummary` is a file-count ratio, not line coverage**: adding a domain model or a `:core` source file without tests fails the build even if nothing else changed.
 
+A separate `.github/workflows/android-emulator.yml` runs `app/src/androidTest` instrumentation tests and `.github/scripts/android-smoke.sh` (install and cold-launch smoke) on a GitHub-hosted API 35 x86_64 AOSP emulator with KVM, covering real `MainActivity` startup and FTS4 search on the platform SQLite; reports, logcat and a screenshot are uploaded as artifacts. You do not need a local emulator unless running `:app:connectedDebugAndroidTest`; it validates AOSP behavior, while ARM64/OEM real-device checks remain a pre-release step.
+
 ## Code conventions
 
 - Code identifiers and comments are **English**. User-facing strings live in `strings.xml` and must be added to **all 9 locales** (Chinese default plus en/ja/ko/de/es/fr/pt/ru). If you cannot provide every translation, add zh + en and say so in the PR.
 - Architecture data flow: `Composable → ViewModel → domain repository interface → data impl → Room DAO`. Allowed dependency direction: `feature:* → core/domain`, `data → core/domain`, `app → everything`; `:domain` must stay free of app/Room/Compose/Hilt.
-- ViewModels are **deliberately not unit-tested**: extract business rules into pure classes in `:core` or `:feature:*` and test those instead.
+- Keep ViewModels thin: extract business rules into pure classes in `:core` or `:feature:*` and test those; ViewModel tests are acceptable where async interaction needs coverage (see `SearchViewModelTest`).
 - Room schema changes (currently version 7) require **hand-written migrations** — there is no `fallbackToDestructiveMigration()`.
 - Do not introduce new `!!`.
 - `AGENTS.md` documents the behavioral pitfalls one by one (FTS, progress units, window insets, …); it is worth reading before you start.
@@ -151,7 +155,7 @@ Run the full set locally before opening the PR. The two most common traps:
 
 These are the project's hard constraints; PRs violating them will be rejected:
 
-- No new permissions; network traffic only for LAN OPDS and LAN backup transfer
+- No new permissions; network traffic only for LAN OPDS and LAN backup transfer. Do not widen the legacy maxSdk storage permissions
 - No analytics, crash reporting, accounts or cloud sync
 - No WebView; keep the escaping in FTS queries and HTML/Markdown export
 - No DRM circumvention; keep the import-path size caps and zip-slip protection

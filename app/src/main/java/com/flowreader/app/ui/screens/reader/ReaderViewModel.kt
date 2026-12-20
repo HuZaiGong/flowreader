@@ -3,6 +3,7 @@ package com.flowreader.app.ui.screens.reader
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.flowreader.app.core.util.CjkTokenizer
 import com.flowreader.app.domain.model.Annotation
 import com.flowreader.app.domain.model.AnnotationColor
 import com.flowreader.app.domain.model.Book
@@ -15,6 +16,7 @@ import com.flowreader.app.domain.repository.BookRepository
 import com.flowreader.app.domain.repository.BookmarkRepository
 import com.flowreader.app.domain.repository.ChapterRepository
 import com.flowreader.app.domain.repository.ReadingStatsRepository
+import com.flowreader.app.domain.repository.SearchRepository
 import com.flowreader.app.domain.repository.SettingsRepository
 import com.flowreader.feature.reader.ReaderPositionUnit
 import com.flowreader.feature.reader.ReaderProgressEngine
@@ -27,6 +29,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -80,6 +83,7 @@ class ReaderViewModel @Inject constructor(
     private val annotationRepository: AnnotationRepository,
     private val settingsRepository: SettingsRepository,
     private val readingStatsRepository: ReadingStatsRepository,
+    private val searchRepository: SearchRepository,
     private val cacheManager: CacheManager,
     private val bookLoader: com.flowreader.app.util.BookLoader,
     private val fullTextSearch: FullTextSearch,
@@ -105,18 +109,36 @@ class ReaderViewModel @Inject constructor(
     private val progressDebounceMs = 3000L
 
     private var lastPositionUpdateTime: Long = 0
-    private var lastUiPositionUpdateTime: Long = 0
     private var lastPredictionUpdateTime: Long = 0
     private var lastWidgetProgressPercent: Int = -1
+    private var lastWidgetUpdateTime: Long = 0
     private var chapterFraction: Float = 0f
+    private val _chapterFraction = MutableStateFlow(0f)
     private val chapterPositions = mutableMapOf<Int, Int>()
+    private var eyeProtectionIntervalMinutes: Int = ReadingSettings().eyeProtectionIntervalMinutes
 
-    /** Latest fraction through the open chapter; the controls layer reads it for the slider. */
-    val currentChapterFraction: Float
-        get() = chapterFraction
+    /**
+     * Latest fraction through the open chapter for page-index modes (PAGED and comics). Exposed as
+     * state so the controls follow page turns; the old plain property was read inside derivedStateOf
+     * without any snapshot dependency and stayed frozen at its initial value.
+     */
+    val chapterFractionState: StateFlow<Float> = _chapterFraction.asStateFlow()
+
+    private fun setChapterFraction(fraction: Float, publish: Boolean = true) {
+        val normalized = if (fraction.isNaN()) 0f else fraction.coerceIn(0f, 1f)
+        chapterFraction = normalized
+        if (publish && _chapterFraction.value != normalized) {
+            _chapterFraction.value = normalized
+        }
+    }
 
     private val positionUpdateIntervalMs = 250L
     private val predictionUpdateIntervalMs = 1_500L
+    private val widgetUpdateIntervalMs = 1_000L
+
+    /** Freshest reading position, including scroll ticks that were not published to uiState. */
+    private fun latestPosition(state: ReaderUiState): Int =
+        chapterPositions[state.currentChapterIndex] ?: state.currentPosition
 
     init {
         loadBook()
@@ -215,11 +237,16 @@ class ReaderViewModel @Inject constructor(
     private fun loadSettings() {
         viewModelScope.launch {
             settingsRepository.appSettings
+                .map { it.defaultReadingSettings }
+                .distinctUntilChanged()
                 .collect { settings ->
                     _uiState.update {
-                        it.copy(readingSettings = settings.defaultReadingSettings)
+                        it.copy(readingSettings = settings)
                     }
-                    startEyeProtectionTimer()
+                    if (settings.eyeProtectionIntervalMinutes != eyeProtectionIntervalMinutes) {
+                        eyeProtectionIntervalMinutes = settings.eyeProtectionIntervalMinutes
+                        startEyeProtectionTimer()
+                    }
                 }
         }
     }
@@ -274,7 +301,7 @@ class ReaderViewModel @Inject constructor(
                     }
 
                     calculateReadingPrediction()
-                    if (book.format != BookFormat.COMIC) indexBookForSearch(book, chapterMetadata)
+                    if (book.format != BookFormat.COMIC) indexBookForSearch()
 
                     if (initialChapterIndex >= 0 && initialChapterIndex < chapterMetadata.size) {
                         goToChapter(initialChapterIndex)
@@ -311,16 +338,15 @@ class ReaderViewModel @Inject constructor(
         val state = _uiState.value
         if (state.book?.format != BookFormat.COMIC || index !in state.chapters.indices || index == state.currentChapterIndex) return
         val progress = progressEngine.fraction(index, 0f, state.chapters.size)
-        chapterFraction = 0f
+        setChapterFraction(0f)
         _uiState.update {
             it.copy(
                 currentChapterIndex = index,
-                currentChapter = state.chapters[index],
-                currentPosition = 0
+                currentChapter = state.chapters[index]
             )
         }
         debouncedSaveProgress(index, 0, progress)
-        updateWidgetSnapshot(progress)
+        updateWidgetSnapshot(progress, force = true)
     }
 
     private fun goToChapter(index: Int, positionOverride: Int?) {
@@ -351,10 +377,11 @@ class ReaderViewModel @Inject constructor(
 
             val restoredPosition = (positionOverride ?: chapterPositions[index] ?: if (index == state.book?.currentChapter) state.book.currentPosition else 0)
                 .coerceAtLeast(0)
-            chapterFraction = 0f
+            setChapterFraction(0f)
             val progress = progressEngine.fraction(index, 0f, state.chapters.size)
 
             bookRepository.updateReadingProgress(bookId, index, restoredPosition, progress)
+            updateWidgetSnapshot(progress, force = true)
 
             _uiState.update {
                 it.copy(
@@ -397,10 +424,10 @@ class ReaderViewModel @Inject constructor(
     fun updatePosition(position: Int, chapterScrollFraction: Float = chapterFraction) {
         val state = _uiState.value
         if (position < 0) return
-        chapterFraction = if (chapterScrollFraction.isNaN()) 0f else chapterScrollFraction.coerceIn(0f, 1f)
+        val pageUnits = positionIsPageIndex
+        setChapterFraction(chapterScrollFraction, publish = pageUnits)
         val now = System.currentTimeMillis()
         chapterPositions[state.currentChapterIndex] = position
-        val pageUnits = positionIsPageIndex
 
         // A page index moves by 1 per turn, so the 200-character scroll threshold can never fire;
         // any page change is significant on its own.
@@ -418,25 +445,28 @@ class ReaderViewModel @Inject constructor(
         )
         if (pageUnits) {
             sessionTracker.recordPageProgress(pageIndex = position, charsPerPage = charsPerPage)
+            // Page turns are discrete and must reach the pager immediately; throttling them made
+            // the pager's external-jump effect fight fast swipes.
+            if (state.currentPosition != position) {
+                _uiState.update { it.copy(currentPosition = position) }
+            }
         } else {
             sessionTracker.recordProgress(
                 position = position,
                 content = state.currentChapter?.content,
                 charsPerPage = charsPerPage
             )
+            // Scrolling publishes nothing to uiState: position is tracked in chapterPositions and
+            // the progress slider derives its value from ScrollState directly. Emitting here used
+            // to recompose the whole reader (and re-run every paragraph) every 250 ms of scrolling.
         }
-        _uiState.update { it.copy(readingSpeed = sessionTracker.readingSpeed) }
 
         lastPositionUpdateTime = now
 
         val progress = progressEngine.fraction(state.currentChapterIndex, chapterFraction, state.chapters.size)
 
-        if (now - lastUiPositionUpdateTime >= positionUpdateIntervalMs) {
-            lastUiPositionUpdateTime = now
-            _uiState.update { it.copy(currentPosition = position) }
-        }
         debouncedSaveProgress(state.currentChapterIndex, position, progress)
-        updateWidgetSnapshot(progress)
+        updateWidgetSnapshot(progress, now = now)
 
         if (now - lastPredictionUpdateTime >= predictionUpdateIntervalMs) {
             lastPredictionUpdateTime = now
@@ -444,11 +474,16 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    private fun updateWidgetSnapshot(progress: Float) {
+    private fun updateWidgetSnapshot(progress: Float, force: Boolean = false, now: Long = System.currentTimeMillis()) {
         val title = _uiState.value.book?.title ?: return
         val percent = (progress * 100).roundToInt().coerceIn(0, 100)
         if (percent == lastWidgetProgressPercent) return
+        // Every DataStore edit rewrites the preferences file and wakes every collector. The widget
+        // only reads this snapshot periodically, so one write per second is plenty and prevents a
+        // fast scroll (or a page-turn burst) from queuing dozens of disk writes.
+        if (!force && now - lastWidgetUpdateTime < widgetUpdateIntervalMs) return
         lastWidgetProgressPercent = percent
+        lastWidgetUpdateTime = now
         viewModelScope.launch {
             settingsRepository.updateReadingWidgetSnapshot(title, percent)
         }
@@ -462,13 +497,14 @@ class ReaderViewModel @Inject constructor(
             val estimatedMinutes = progressEngine.remainingMinutes(
                 chapters = state.chapters,
                 currentIndex = state.currentChapterIndex,
-                currentPosition = state.currentPosition,
+                currentPosition = latestPosition(state),
                 speed = sessionTracker.readingSpeed
             )
             val sessionTime = sessionTracker.elapsedSeconds / 60
 
             _uiState.update {
                 it.copy(
+                    readingSpeed = sessionTracker.readingSpeed,
                     estimatedTimeRemaining = estimatedMinutes.toLong(),
                     sessionReadTime = sessionTime,
                     suggestedBreakTime = progressEngine.suggestedBreakMinutes(sessionTime)
@@ -488,21 +524,20 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
-    private fun indexBookForSearch(book: Book, chapters: List<Chapter>) {
+    /**
+     * Makes sure the opened book is searchable, without re-indexing it on every open.
+     *
+     * This used to hold its own delete-then-reindex loop against [FullTextSearch], which meant two
+     * places knew how to index a book and the reader's copy never wrote the completion marker — so
+     * maintenance re-parsed the same book afterwards, and reopening a 500-chapter novel re-indexed
+     * all 500 chapters every time. The repository is now the only thing that indexes.
+     */
+    private fun indexBookForSearch() {
         viewModelScope.launch {
             try {
-                fullTextSearch.initialize()
-                // Delete-then-reindex must be atomic against SearchRepositoryImpl's global
-                // rebuild, or this book can be wiped from the index after the rebuild already
-                // recorded it as indexed — global search would then silently miss it.
-                fullTextSearch.withIndexLock {
-                    fullTextSearch.deleteBookContent(bookId)
-                    chapters.forEachIndexed { index, chapter ->
-                        chapterRepository.getChapterContent(bookId, index)?.let { content ->
-                            fullTextSearch.indexChapter(bookId, index, chapter.title, content)
-                        }
-                    }
-                }
+                searchRepository.indexBook(bookId)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 android.util.Log.e("ReaderViewModel", "Failed to index book for search", e)
             }
@@ -519,13 +554,20 @@ class ReaderViewModel @Inject constructor(
 
     fun searchInBook() {
         val query = _uiState.value.searchQuery
-        if (query.isBlank()) return
+        // A punctuation-only query folds away to nothing in the index, so `isNotBlank` was not enough
+        // to keep it from running as a search that could never match.
+        if (!CjkTokenizer.isSearchableQuery(query)) return
         viewModelScope.launch {
             _uiState.update { it.copy(isSearching = true, hasSearched = true) }
             try {
+                // Opening the book starts indexing asynchronously; wait for this book instead of
+                // returning an empty hit list just because the index was still being built.
+                searchRepository.indexBook(bookId)
                 val results = fullTextSearch.search(bookId, query)
                 settingsRepository.addSearchHistory(query)
                 _uiState.update { it.copy(searchResults = results, isSearching = false) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 android.util.Log.e("ReaderViewModel", "FTS search failed", e)
                 _uiState.update { it.copy(searchResults = emptyList(), isSearching = false) }
@@ -567,7 +609,7 @@ class ReaderViewModel @Inject constructor(
                 bookId = bookId,
                 chapterIndex = state.currentChapterIndex,
                 text = text,
-                position = state.currentPosition.coerceAtLeast(0)
+                position = latestPosition(state).coerceAtLeast(0)
             )
             try {
                 val savedBookmark = bookmarkRepository.addBookmark(bookmark)
@@ -589,7 +631,7 @@ class ReaderViewModel @Inject constructor(
         val chapter = state.currentChapter ?: return
         // PAGED / comic positions are page indices, so speaking "from position" would start a few
         // characters in; only a character offset is a meaningful start point.
-        val start = if (positionIsPageIndex) 0 else state.currentPosition
+        val start = if (positionIsPageIndex) 0 else latestPosition(state)
         ttsCoordinator.speakFrom(chapter.content, start)
     }
 
@@ -694,18 +736,28 @@ class ReaderViewModel @Inject constructor(
         _uiState.update { it.copy(showControls = !it.showControls) }
     }
 
+    /** Hides the control overlay without emitting when it is already hidden. */
+    fun hideControls() {
+        if (!_uiState.value.showControls) return
+        _uiState.update { it.copy(showControls = false) }
+    }
+
     /**
      * Single entry point for every reader preference. The v51 ViewModel carried six near-identical
      * mutators; the settings sheet now hands back a whole [ReadingSettings].
      */
     fun updateReadingSettings(settings: ReadingSettings) {
-        val previousInterval = _uiState.value.readingSettings.eyeProtectionIntervalMinutes
+        val previous = _uiState.value.readingSettings
         _uiState.update { it.copy(readingSettings = settings) }
         viewModelScope.launch {
             settingsRepository.updateReadingSettings(settings)
         }
-        if (settings.eyeProtectionIntervalMinutes != previousInterval) {
+        if (settings.eyeProtectionIntervalMinutes != previous.eyeProtectionIntervalMinutes) {
+            eyeProtectionIntervalMinutes = settings.eyeProtectionIntervalMinutes
             startEyeProtectionTimer()
+        }
+        if (settings.pageMode != previous.pageMode) {
+            setChapterFraction(chapterFraction, publish = true)
         }
     }
 

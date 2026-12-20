@@ -14,14 +14,15 @@ import org.robolectric.annotation.Config
 
 /**
  * Regression gate for the in-book search bug: `FullTextSearch.search()` bound `book_id` as TEXT
- * against an FTS5 external-content column, which holds INTEGER, so it always matched nothing.
+ * against an FTS external-content column, which holds INTEGER, so it always matched nothing.
  *
- * Robolectric's bundled SQLite has no `fts5` module, so the production query cannot be executed
- * here. These tests cover the two halves of the bug instead:
+ * These tests cover the two halves of the bug:
  *  - [inBookSearchScopesBookIdThroughAnIntegerCast] pins the shape of the shipped SQL.
  *  - [textArgumentNeverMatchesAnIntegerOnAnAffinitylessColumn] proves the SQLite semantics that
  *    make the cast necessary, on a plain table declared without types — the same "no column
- *    affinity" situation an FTS5 table's columns are in.
+ *    affinity" situation an FTS4 virtual table's columns are in.
+ *
+ * The query itself is executed for real against AOSP SQLite in [FullTextSearchAndroidSqliteTest].
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -34,7 +35,7 @@ class FullTextSearchQueryTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = context.openOrCreateDatabase("affinity_probe.db", Context.MODE_PRIVATE, null)
         db.execSQL("DROP TABLE IF EXISTS shadow")
-        // No declared types: exactly like an FTS5 table's columns, which have no affinity.
+        // No declared types: exactly like an FTS virtual table's columns, which have no affinity.
         db.execSQL("CREATE TABLE shadow(book_id, chapter_index, content)")
         db.execSQL("INSERT INTO shadow VALUES (7, 0, 'alpha')")
         db.execSQL("INSERT INTO shadow VALUES (8, 0, 'beta')")

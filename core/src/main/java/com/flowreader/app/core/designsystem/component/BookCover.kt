@@ -29,7 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.SubcomposeAsyncImage
+import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.flowreader.app.core.designsystem.theme.FlowTheme
@@ -56,31 +56,30 @@ fun BookCover(
     showTitleOnFallback: Boolean = true
 ) {
     val description = stringResource(R.string.flow_cover_description, title)
+    val context = LocalContext.current
 
     Box(modifier = modifier.clip(shape)) {
         if (coverPath.isNullOrBlank()) {
             GeneratedCover(title = title, author = author, showTitle = showTitleOnFallback, description = description)
         } else {
-            SubcomposeAsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
+            // Keep the deterministic gradient underneath and let Coil paint the decoded cover on
+            // top. SubcomposeAsyncImage created a subcomposition (and its own shimmer animation
+            // while loading) for every visible cover, which made shelf scrolling noticeably janky.
+            GeneratedCover(title = title, author = author, showTitle = showTitleOnFallback, description = description)
+            val request = remember(context, coverPath) {
+                ImageRequest.Builder(context)
                     .data(File(coverPath))
                     .crossfade(true)
                     .memoryCacheKey(coverPath)
                     .diskCacheKey(coverPath)
                     .memoryCachePolicy(CachePolicy.ENABLED)
                     .diskCachePolicy(CachePolicy.ENABLED)
-                    .build(),
-                contentDescription = description,
+                    .build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = null,
                 contentScale = ContentScale.Crop,
-                loading = { SkeletonBox(modifier = Modifier.fillMaxSize(), shape = shape) },
-                error = {
-                    GeneratedCover(
-                        title = title,
-                        author = author,
-                        showTitle = showTitleOnFallback,
-                        description = description
-                    )
-                },
                 modifier = Modifier.fillMaxSize()
             )
         }

@@ -13,7 +13,6 @@ import com.flowreader.app.domain.repository.BookRepository
 import com.flowreader.app.domain.repository.CategoryRepository
 import com.flowreader.app.domain.repository.ChapterRepository
 import com.flowreader.app.domain.repository.ReadingListRepository
-import com.flowreader.app.domain.repository.SearchRepository
 import com.flowreader.app.domain.repository.SettingsRepository
 import com.flowreader.app.util.BookParser
 import com.flowreader.app.util.ZipImporter
@@ -60,7 +59,9 @@ data class LibraryUiState(
     val message: LibraryMessage? = null,
     val sortOrder: SortOrder = SortOrder.ADDED_TIME,
     val selectedBookIds: Set<Long> = emptySet(),
-    val viewMode: LibraryViewMode = LibraryViewMode.LIST
+    val viewMode: LibraryViewMode = LibraryViewMode.LIST,
+    /** First-launch usage guide, or reopened on demand from the overflow menu. */
+    val showUsageGuide: Boolean = false
 ) {
     val selectionMode: Boolean get() = selectedBookIds.isNotEmpty()
 }
@@ -76,14 +77,6 @@ class LibraryViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
-    init {
-        viewModelScope.launch {
-            settingsRepository.getLibraryViewMode().collect { mode ->
-                _uiState.update { it.copy(viewMode = mode) }
-            }
-        }
-    }
-
     private val _uiState = MutableStateFlow(LibraryUiState())
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
 
@@ -98,6 +91,26 @@ class LibraryViewModel @Inject constructor(
         loadCategories()
         loadReadingLists()
         loadBooks()
+        viewModelScope.launch {
+            settingsRepository.getLibraryViewMode().collect { mode ->
+                _uiState.update { it.copy(viewMode = mode) }
+            }
+        }
+        viewModelScope.launch {
+            if (!settingsRepository.isOnboardingCompleted().first()) {
+                _uiState.update { it.copy(showUsageGuide = true) }
+            }
+        }
+    }
+
+    fun openUsageGuide() {
+        _uiState.update { it.copy(showUsageGuide = true) }
+    }
+
+    /** Closing the guide (first-run or reopened) records that onboarding is complete. */
+    fun dismissUsageGuide() {
+        _uiState.update { it.copy(showUsageGuide = false) }
+        viewModelScope.launch { settingsRepository.setOnboardingCompleted() }
     }
 
     private fun loadCategories() {
@@ -218,7 +231,7 @@ class LibraryViewModel @Inject constructor(
             val name = bookParser.displayName(uri)
             if (BookParser.detectFormatStatic(name) == BookFormat.UNKNOWN && isZipArchiveName(name)) {
                 if (zipImporter.isComicArchive(uri)) {
-                    importSingle(uri).fold(
+                    importSingle(uri, name).fold(
                         onSuccess = { _uiState.update { state -> state.copy(isLoading = false) } },
                         onFailure = { error -> _uiState.update { state -> state.copy(isLoading = false, error = error.message ?: "导入失败") } }
                     )
@@ -227,7 +240,7 @@ class LibraryViewModel @Inject constructor(
                 }
                 return@launch
             }
-            val result = importSingle(uri)
+            val result = importSingle(uri, name)
             _uiState.update { state ->
                 result.fold(
                     onSuccess = { state.copy(isLoading = false) },
@@ -266,9 +279,11 @@ class LibraryViewModel @Inject constructor(
             }
     }
 
-    private suspend fun importSingle(uri: Uri): Result<Long> =
+    private suspend fun importSingle(uri: Uri, resolvedName: String? = null): Result<Long> =
         bookParser.parseBook(uri).mapCatching { result ->
-            val internalPath = result.pdfFilePath ?: bookParser.copyFileToInternal(uri)
+            // Reuse the name this import already resolved. Letting copyFileToInternal re-query the
+            // provider would let a hostile one return a different (traversing) name for the write.
+            val internalPath = result.pdfFilePath ?: bookParser.copyFileToInternal(uri, resolvedName)
             val book = result.book.copy(filePath = internalPath ?: "")
             val bookId = bookRepository.insertBook(book)
             chapterRepository.insertChapters(result.chapters.map { it.copy(bookId = bookId) })

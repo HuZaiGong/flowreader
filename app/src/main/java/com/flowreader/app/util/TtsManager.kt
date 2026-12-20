@@ -56,18 +56,44 @@ class TtsManager @Inject constructor(
     }
 
     override fun onInit(status: Int) {
-        val ready = status == TextToSpeech.SUCCESS
-        if (ready) {
-            val engine = tts ?: return
-            val languageResult = engine.setLanguage(Locale.getDefault())
-            val unsupported = languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED
-            _state.value = TtsState(isReady = !unsupported, error = if (unsupported) "当前系统语言不支持朗读" else null)
-            pendingText?.let { text ->
-                pendingText = null
-                speak(text)
-            }
-        } else {
+        if (status != TextToSpeech.SUCCESS) {
+            tts?.shutdown()
+            tts = null
             _state.value = TtsState(error = "TTS 初始化失败")
+            return
+        }
+        val engine = tts ?: return
+        // System locales without an installed voice pack (common on Chinese devices for regional
+        // locales, and on emulators) made the old code mark TTS permanently "not ready": speak()
+        // then queued text into pendingText forever and the reader's TTS button did nothing.
+        // Try the system locale first, then fall back to the language packs Android usually has.
+        val candidates = listOf(
+            Locale.getDefault(),
+            Locale.SIMPLIFIED_CHINESE,
+            Locale.TRADITIONAL_CHINESE,
+            Locale.CHINESE,
+            Locale.US,
+            Locale.UK,
+            Locale.ENGLISH,
+            Locale.ROOT
+        )
+        var languageSupported = false
+        for (locale in candidates) {
+            val result = engine.setLanguage(locale)
+            if (result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED) {
+                languageSupported = true
+                break
+            }
+        }
+        // Keep the initialized engine usable even when no listed pack is reported: the platform
+        // may still speak with its own default voice, and a real failure arrives via onError.
+        _state.value = TtsState(
+            isReady = true,
+            error = if (languageSupported) null else "当前系统语言不支持朗读"
+        )
+        pendingText?.let { text ->
+            pendingText = null
+            speak(text)
         }
     }
 
@@ -84,6 +110,7 @@ class TtsManager @Inject constructor(
 
     fun pause() {
         tts?.stop()
+        pendingText = null
         _state.value = _state.value.copy(isSpeaking = false)
     }
 

@@ -38,4 +38,4 @@ v52 已删除过 `SIMULATION` / `CURL` 两个从未渲染的假选项；本报�
 
 - v52 删除假选项的决策：`PageMode` 注释（domain/model/ReadingSettings.kt）
 - PAGED 实现：`ChapterPaginator`（feature:reader）+ `PagedReader`（app）
-- 12 套色板与排版纯函数：`:core` `ReaderTypography` / `ReaderMetrics`
+- 18 套色板与排版纯函数：`:core` `ReaderTypography` / `ReaderMetrics`（评估撰写时为 12 套，后续扩至 18 套）

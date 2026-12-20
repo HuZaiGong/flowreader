@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
@@ -35,10 +36,12 @@ fun ReaderBackground(
     // A path can outlive the file it points at — the user may clear app data, or a restored backup
     // may reference a file that never came with it. Falling back to the flat colour keeps the
     // reader readable instead of showing an empty frame.
-    val imageFile = backgroundImagePath
-        ?.takeIf { ReaderBackgroundImage.isActive(it) }
-        ?.let(::File)
-        ?.takeIf { it.isFile && it.canRead() }
+    val imageFile = remember(backgroundImagePath) {
+        backgroundImagePath
+            ?.takeIf { ReaderBackgroundImage.isActive(it) }
+            ?.let(::File)
+            ?.takeIf { it.isFile && it.canRead() }
+    }
 
     Box(modifier = modifier.fillMaxSize().background(palette.background)) {
         if (imageFile != null) {
