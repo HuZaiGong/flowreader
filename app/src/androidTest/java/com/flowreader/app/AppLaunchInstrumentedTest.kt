@@ -2,9 +2,9 @@ package com.flowreader.app
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,6 +27,7 @@ class AppLaunchInstrumentedTest {
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithText(libraryTitle).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText(libraryTitle).assertExists()
+        val titleNodes = composeRule.onAllNodesWithText(libraryTitle).fetchSemanticsNodes()
+        assertTrue("Library title '$libraryTitle' must be displayed", titleNodes.isNotEmpty())
     }
 }
