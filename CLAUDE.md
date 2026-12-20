@@ -18,6 +18,7 @@ Toolchain: JDK 17, Android SDK 35 (compileSdk 35 / minSdk 26). The Gradle wrappe
 ./gradlew coverageSummary          # enforces the 40% test-breadth file ratio (currently 100.0%, 72/72)
 ./gradlew verifyRoborazziDebug     # screenshot regression gate
 ./gradlew performanceBaseline      # APK size tracking vs baseline/apk-size.properties
+./gradlew :app:connectedDebugAndroidTest  # instrumentation tests on a connected emulator/device (CI: android-emulator.yml)
 ./gradlew clean                    # when KSP/generated state looks stale
 ```
 
@@ -28,12 +29,12 @@ Single test class or module:
 ./gradlew :domain:testDebugUnitTest
 ```
 
-CI (`.github/workflows/ci.yml`) runs exactly: `verifyKotlinStyle` → `testDebugUnitTest` → `coverageSummary` → `assembleDebug` → `verifyRoborazziDebug` → `performanceBaseline`. Never claim a check passed unless you actually ran the Gradle task.
+CI (`.github/workflows/ci.yml`) runs exactly: `verifyKotlinStyle` → `testDebugUnitTest` → `coverageSummary` → `assembleDebug` → `verifyRoborazziDebug` → `performanceBaseline`. Never claim a check passed unless you actually ran the Gradle task. A separate `.github/workflows/android-emulator.yml` runs `:app:connectedDebugAndroidTest` plus `.github/scripts/android-smoke.sh` on a GitHub-hosted `ubuntu-latest` API 35 x86_64 AOSP emulator (KVM) for pushes to `dev`/`main`, PRs to `main` and manual dispatch; it uploads instrumentation reports, logcat and a launch screenshot as artifacts. The x86_64 emulator covers AOSP platform behavior (including SQLite/FTS4); ARM64/OEM real-device checks remain a release step.
 
 ### Two verification gates that trip people up
 
 - **ktlint is applied to every module except `:app`** (see the `subprojects` block in the root `build.gradle.kts`). App-module Kotlin is only checked by the whitespace gate in `verifyKotlinStyle` — which fails the whole build on *any* tab character or trailing whitespace in any `.kt`/`.kts` file in the repo. `.editorconfig` sets 4-space indent, LF, max line 140, `android_studio` ktlint style.
-- **`coverageSummary` is a file-count ratio, not line coverage**: `(test files in app + core + feature + domain test source sets) / (app repository impls + app ViewModels + feature ViewModels + every :core main source file + domain repository interfaces + domain models)` must be ≥ 40% (currently 100.0%, 72/72 files). Adding a new domain model, ViewModel or `:core` file without a test can break the build even though nothing else changed.
+- **`coverageSummary` is a file-count ratio, not line coverage**: `(test files in app + core + feature + domain test source sets) / (app repository impls + app ViewModels + feature ViewModels + every :core main source file + domain repository interfaces + domain models)` must be ≥ 40% (currently 100.0%, 72/72 files). It counts `src/test` only; `app/src/androidTest` holds the two instrumentation tests (`AppLaunchInstrumentedTest`, `FullTextSearchInstrumentedTest`) run by the emulator workflow. Adding a new domain model, ViewModel or `:core` file without a test can break the build even though nothing else changed.
 
 ## Module layout and its current reality
 

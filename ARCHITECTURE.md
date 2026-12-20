@@ -104,9 +104,10 @@ reader/{bookId}?chapterIndex={chapterIndex}
 - `./gradlew verifyKotlinStyle`：除 `:app` 外的 ktlint，加上全仓 `.kt`/`.kts` Tab 与行尾空白门禁。
 - `./gradlew coverageSummary`：文件数量比，不是行覆盖率；当前门槛为 40%，现为 100.0%（72/72）。分母包含 `:core` 主源文件、domain 模型/接口、app 仓库实现和 ViewModel。
 - `./gradlew recordRoborazziDebug` / `verifyRoborazziDebug`：Robolectric JVM 截图基准，基准位于 `app/src/test/snapshots/`。
+- `./gradlew :app:connectedDebugAndroidTest`：`app/src/androidTest` 中的仪器测试（`AppLaunchInstrumentedTest` 启动真实 `MainActivity`；`FullTextSearchInstrumentedTest` 在真实平台 SQLite 上验证 FTS4 检索/重索引/删除）与 `.github/scripts/android-smoke.sh`（APK 安装冷启动检查）由 `.github/workflows/android-emulator.yml` 在 API 35 x86_64 AOSP 模拟器执行；该工作流在 `dev`/`main` push、面向 `main` 的 PR 与手动触发时运行，并上传报告、日志与截图 artifact。
 - `./gradlew performanceBaseline`：构建 debug/release 并比较 APK 体积，然后重写 `baseline/apk-size.properties`；判断体积变化前先做 clean build。
 
-CI 工作流 `.github/workflows/ci.yml` 的顺序是：`verifyKotlinStyle` → `testDebugUnitTest` → `coverageSummary` → `assembleDebug` → `verifyRoborazziDebug` → `performanceBaseline`。`.github/workflows/build.yml` 另外负责 PR/`main` 构建与 `main` 推送后的 Release 发布。
+CI 工作流 `.github/workflows/ci.yml` 的顺序是：`verifyKotlinStyle` → `testDebugUnitTest` → `coverageSummary` → `assembleDebug` → `verifyRoborazziDebug` → `performanceBaseline`。`.github/workflows/build.yml` 另外负责 PR/`main` 构建与 `main` 推送后的 Release 发布。`.github/workflows/android-emulator.yml` 负责 API 35 x86_64 AOSP 模拟器上的仪器测试与 APK 冒烟测试；`coverageSummary` 不统计 `app/src/androidTest`。
 
 ## 安全边界
 

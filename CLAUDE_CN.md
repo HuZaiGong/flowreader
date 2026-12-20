@@ -21,6 +21,7 @@ FlowReader（心流阅读）是离线优先的 Android 电子书阅读器：Jetp
 ./gradlew verifyRoborazziDebug     # 截图回归门禁
 ./gradlew recordRoborazziDebug     # 有意的视觉改动后重录基准图
 ./gradlew performanceBaseline      # debug+release APK 体积与基线对比（会重写基线）
+./gradlew :app:connectedDebugAndroidTest  # 在已连接的模拟器/真机上运行仪器测试（CI 为 android-emulator.yml）
 ./gradlew clean                    # KSP/生成产物状态看起来异常时
 ```
 
@@ -33,9 +34,10 @@ FlowReader（心流阅读）是离线优先的 Android 电子书阅读器：Jetp
 
 ## CI 与发布自动化
 
-两个工作流，都在推送 `main` 与向 `main` 提 PR 时触发。
+`ci.yml` 与 `build.yml` 在推送 `main` 及向 `main` 提 PR 时触发；`android-emulator.yml` 另在 `dev`/`main` push、面向 `main` 的 PR 与手动 `workflow_dispatch` 时触发。
 
 - `ci.yml` 按此顺序执行：`verifyKotlinStyle` → `testDebugUnitTest` → `coverageSummary` → `assembleDebug` → `verifyRoborazziDebug` → `performanceBaseline`。
+- `android-emulator.yml` 在 GitHub 托管 `ubuntu-latest`（带 `/dev/kvm`）的 API 35 x86_64 AOSP 模拟器上执行 `:app:connectedDebugAndroidTest` 与 `.github/scripts/android-smoke.sh`（安装 debug APK、冷启动 `MainActivity`、检查进程／前台 Activity／无 FATAL 或 ANR、截图），上传测试报告、logcat 与截图 artifact。覆盖 AOSP 平台行为，ARM64/OEM 真机仍需发布前验收。
 - `build.yml` 构建 APK，并且**在推送 `main` 时自动发布 GitHub Release**：用 grep 从 `app/build.gradle.kts` 取出 `versionName`，打 `v<versionName>` 标签，再用 `awk` 抽取 `CHANGELOG.md` 中 `## [v<versionName>]` 段落作为发布正文。所以在任何内容合入 `main` 之前，`versionName`、CHANGELOG 标题与目标标签三者必须一致，否则发布出去的版本标签错配、正文为空。`versionCode` 规则是 `主*100 + 次*10 + 修订`（5640 = 56.4.0）。因此升版本必然是一对耦合的改动：`app/build.gradle.kts` 里的 `versionName`/`versionCode`，以及 `CHANGELOG.md` 中对应的 `## [vX.Y.Z]` 标题。
 
 未真正运行过 Gradle 任务前，不要声称检查已通过。
@@ -44,7 +46,7 @@ FlowReader（心流阅读）是离线优先的 Android 电子书阅读器：Jetp
 
 - **ktlint 跳过 `:app`。** 根 `build.gradle.kts` 的 `subprojects` 块对除 `:app` 以外的每个模块启用 ktlint。`:app` 模块的 Kotlin 只受 `verifyKotlinStyle` 内那道空白字符门禁约束——仓库里任何 `.kt`/`.kts` 文件出现 Tab 或行尾空格，都会让整个构建失败。`.editorconfig` 规定：4 空格缩进、LF 换行、140 字符行宽、`android_studio` ktlint 风格。
 
-- **`coverageSummary` 是文件数量比，不是行覆盖率。** 分子：`app`/`core`/`feature:*`/`domain` 四个测试源集里的测试文件。分母：app 的 `data/repository/*Repository*.kt` + app 的 `ui/screens/**/*ViewModel.kt` + feature 的 `*ViewModel.kt` + **`:core` 的全部主源文件** + `domain/repository/*.kt` + `domain/model/*.kt`。当前 72/72 = 100.0%（31 个 app + 18 个 core + 4 个 feature + 19 个 domain 测试）。注意 `AppShellViewModel` 在 `ui/` 而非 `ui/screens/`，不在分母里；`:feature:*` 的 main 源文件也不在分母里，只有它们的测试计入分子。仅仅新增一个 `:core` 文件、一个 domain 模型或一个 ViewModel 而不配上对应测试，就足以让构建失败。
+- **`coverageSummary` 是文件数量比，不是行覆盖率。** 分子：`app`/`core`/`feature:*`/`domain` 四个测试源集里的测试文件。分母：app 的 `data/repository/*Repository*.kt` + app 的 `ui/screens/**/*ViewModel.kt` + feature 的 `*ViewModel.kt` + **`:core` 的全部主源文件** + `domain/repository/*.kt` + `domain/model/*.kt`。当前 72/72 = 100.0%（31 个 app + 18 个 core + 4 个 feature + 19 个 domain 测试）。该口径只统计 `src/test`；`app/src/androidTest` 还有 2 个仪器测试（`AppLaunchInstrumentedTest`、`FullTextSearchInstrumentedTest`），由 `android-emulator.yml` 执行。注意 `AppShellViewModel` 在 `ui/` 而非 `ui/screens/`，不在分母里；`:feature:*` 的 main 源文件也不在分母里，只有它们的测试计入分子。仅仅新增一个 `:core` 文件、一个 domain 模型或一个 ViewModel 而不配上对应测试，就足以让构建失败。
 
 - **基准截图已入库。** Roborazzi 1.40 + Robolectric 跑在 JVM 上（不需要模拟器）；两张基准图在 `app/src/test/snapshots/`（`library_shelf_light.png`、`library_skeleton_dark.png`）。截图 API 是 `captureRoboImage(filePath = "src/test/snapshots/<name>.png") { content }` 搭配 `@GraphicsMode(NATIVE)`——1.40 已经没有 `RoborazziRule` 了。插件只在 `:app` 启用。任何有意的视觉改动都需要跑 `recordRoborazziDebug` 并提交新的 PNG。
 

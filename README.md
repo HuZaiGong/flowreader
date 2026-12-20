@@ -118,6 +118,8 @@ cd flowreader
 
 补充要求：`ktlint` 不应用于 `:app` 模块，但全仓库 `.kt` / `.kts` 文件不得包含 Tab 字符或行尾空格；`.editorconfig` 规定 4 空格缩进、LF 换行及 140 字符行宽。`coverageSummary` 检查的是测试文件数量比而非行覆盖率，新增领域模型、ViewModel 或 `:core` 主源文件时，应同步补充测试文件。
 
+另有 `.github/workflows/android-emulator.yml` 在 GitHub 托管 runner 的 API 35 x86_64 AOSP 模拟器（KVM 硬件加速）上运行仪器测试与冷启动冒烟：覆盖真实 `MainActivity` 启动、真实 Android 平台 SQLite 上的 FTS4 检索，以及 APK 安装、进程存活、前台 Activity 与崩溃日志检查；测试报告、日志与截图作为 artifact 保存。模拟器验证 AOSP 行为，ARM64 与厂商 ROM 兼容仍建议在真机或云真机发布前验收。
+
 ## 六、工程架构
 
 本项目采用 Jetpack Compose + Material 3 技术栈，遵循 Clean Architecture + MVVM 多模块架构。

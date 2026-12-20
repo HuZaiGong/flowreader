@@ -54,6 +54,8 @@ CI（`.github/workflows/ci.yml`）严格按顺序跑以下六项，发往 `main`
 - **空白字符门禁**：全仓任意 `.kt` / `.kts` 文件中出现一个 tab 或行尾空格，整个构建就失败。`.editorconfig` 规定 4 空格缩进、LF 换行、行宽上限 140。
 - **`coverageSummary` 是文件数量比，不是行覆盖率**：新增一个领域模型或 `:core` 源文件却不加测试，就算别处一行没动也会挂。
 
+另外，`.github/workflows/android-emulator.yml` 在 GitHub 托管的 API 35 x86_64 AOSP 模拟器（KVM 加速）上运行 `app/src/androidTest` 仪器测试与 `.github/scripts/android-smoke.sh` 安装启动冒烟测试（覆盖真实 `MainActivity`、真实平台 SQLite 的 FTS4 检索等），并上传报告、日志与截图 artifact；本地无模拟器/真机时无需运行 `:app:connectedDebugAndroidTest`。该模拟器只验证 AOSP 行为，ARM64 与 OEM 真机兼容仍需发布前验收。
+
 ## 代码约定
 
 - 代码标识符与注释使用**英文**；用户可见文案走 `strings.xml`，需同时添加全部 9 种语言（默认中文 + en/ja/ko/de/es/fr/pt/ru）。无法提供全部译文时，请至少给出 zh + en 并在 PR 中注明。
@@ -137,6 +139,8 @@ Run the full set locally before opening the PR. The two most common traps:
 
 - **Whitespace gate**: a single tab or trailing-space character in any `.kt`/`.kts` file fails the whole build. `.editorconfig` mandates 4-space indents, LF and a 140-char line cap.
 - **`coverageSummary` is a file-count ratio, not line coverage**: adding a domain model or a `:core` source file without tests fails the build even if nothing else changed.
+
+A separate `.github/workflows/android-emulator.yml` runs `app/src/androidTest` instrumentation tests and `.github/scripts/android-smoke.sh` (install and cold-launch smoke) on a GitHub-hosted API 35 x86_64 AOSP emulator with KVM, covering real `MainActivity` startup and FTS4 search on the platform SQLite; reports, logcat and a screenshot are uploaded as artifacts. You do not need a local emulator unless running `:app:connectedDebugAndroidTest`; it validates AOSP behavior, while ARM64/OEM real-device checks remain a pre-release step.
 
 ## Code conventions
 

@@ -123,6 +123,8 @@ Two traps worth knowing about before your first change:
 - **ktlint doesn't cover `:app`.** Kotlin there is only scanned by the whitespace gate — **one** tab or trailing space in any `.kt` / `.kts` file anywhere in the repo turns the whole build red. `.editorconfig` sets 4 spaces, LF, 140-column lines.
 - **`coverageSummary` is a file-count ratio, not line coverage.** The denominator counts every main-source file in `:core`, plus domain models, repository interfaces and ViewModels. So adding a domain model without a test fails the build even if you touched nothing else.
 
+A separate `.github/workflows/android-emulator.yml` runs instrumentation tests and an APK launch smoke test on a GitHub-hosted API 35 x86_64 AOSP emulator with KVM: real `MainActivity` startup, FTS4 search on the platform SQLite, APK installation, process/resumed-activity checks and crash-log inspection, with reports, logcat and a screenshot uploaded as artifacts. It covers AOSP behavior; ARM64 and OEM ROM checks still belong in a pre-release real-device or cloud-device pass.
+
 ---
 
 ## What the code looks like
