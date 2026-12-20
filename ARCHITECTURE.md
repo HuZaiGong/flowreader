@@ -1,6 +1,6 @@
 # FlowReader 架构说明
 
-本文档描述当前 `dev` 分支（v56.6.3）的实际代码结构，不是未来迁移计划。新增代码应遵守这里的依赖方向；行为层面的细节约束见 [AGENTS.md](AGENTS.md)，用户功能说明见 [README.md](README.md)。
+本文档描述当前 `dev` 分支（v56.7）的实际代码结构，不是未来迁移计划。新增代码应遵守这里的依赖方向；行为层面的细节约束见 [AGENTS.md](AGENTS.md)，用户功能说明见 [README.md](README.md)。
 
 ## 总览
 

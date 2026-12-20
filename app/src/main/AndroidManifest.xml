@@ -17,6 +17,18 @@
         tools:ignore="ScopedStorage" />
 
     <!--
+      Android 11+ package visibility: TextToSpeech resolves the installed TTS engine through the
+      package manager. Without this intent query the reader's TTS button silently fails to bind
+      on Android 14. It grants no new capability — no network, no storage — and is the documented
+      minimal query for TTS_SERVICE.
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
+    <!--
       v56.6.2 (static-review finding #7): the exported ContentProvider is now gated by a custom
       permission. Read-only book metadata and progress is still deliberately available to other
       apps on the device (automation tools, launchers) — that is what the provider is for — but

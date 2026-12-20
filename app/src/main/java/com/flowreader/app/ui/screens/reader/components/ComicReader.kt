@@ -2,11 +2,13 @@ package com.flowreader.app.ui.screens.reader.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -17,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,8 +28,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.flowreader.app.core.designsystem.reader.ReaderPalette
 import com.flowreader.app.core.designsystem.reader.background
 import com.flowreader.app.core.designsystem.reader.text
@@ -50,21 +55,26 @@ fun ComicReader(
     val verticalStitch = settings.pageMode == PageMode.NONE
 
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = currentChapterIndex.coerceAtLeast(0))
+    val latestOnTap = rememberUpdatedState(onTap)
+    val latestOnHorizontalDrag = rememberUpdatedState(onHorizontalDrag)
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(palette.background)
+            .windowInsetsPadding(WindowInsets.systemBars)
             .pointerInput(settings.gestureSettings, settings.tapZoneRatio) {
-                detectTapGestures(
-                    onTap = { offset -> onTap(offset, Size(size.width.toFloat(), size.height.toFloat())) }
+                awaitReaderTaps(
+                    onTap = { offset ->
+                        latestOnTap.value(offset, Size(size.width.toFloat(), size.height.toFloat()))
+                    }
                 )
             }
             .pointerInput(settings.gestureSettings, verticalStitch) {
                 var total = 0f
                 detectHorizontalDragGestures(
                     onDragStart = { total = 0f },
-                    onDragEnd = { onHorizontalDrag(total) },
+                    onDragEnd = { latestOnHorizontalDrag.value(total) },
                     onHorizontalDrag = { _, delta -> total += delta }
                 )
             }
@@ -114,10 +124,18 @@ fun ComicReader(
 
 @Composable
 private fun ComicPage(path: String, tint: Color, contentDescription: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
     val file = remember(path) { File(path) }
     if (file.isFile) {
+        val request = remember(context, path, file) {
+            ImageRequest.Builder(context)
+                .data(file)
+                .memoryCacheKey(path)
+                .diskCacheKey(path)
+                .build()
+        }
         AsyncImage(
-            model = file,
+            model = request,
             contentDescription = contentDescription,
             modifier = modifier.padding(vertical = 1.dp),
             contentScale = ContentScale.Fit

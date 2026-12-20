@@ -5,7 +5,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -62,9 +61,11 @@ import com.flowreader.app.core.designsystem.reader.readerChapterTitleStyle
 import com.flowreader.app.core.designsystem.reader.readerHeadingStyle
 import com.flowreader.app.core.designsystem.reader.text
 import com.flowreader.app.core.designsystem.token.FlowSpacing
+import com.flowreader.app.core.util.ReaderBehavior
 import com.flowreader.app.R
 import com.flowreader.app.domain.model.Annotation
 import com.flowreader.app.domain.model.Chapter
+import com.flowreader.app.domain.model.GestureAction
 import com.flowreader.app.domain.model.ReadingSettings
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.io.File
@@ -105,6 +106,9 @@ fun ReaderContent(
     // Observe it in the snapshot stream instead, and hold the latest callback so a changed lambda
     // does not restart the collection.
     val latestOnPositionChanged = rememberUpdatedState(onPositionChanged)
+    val latestOnTap = rememberUpdatedState(onTap)
+    val latestOnDoubleTap = rememberUpdatedState(onDoubleTap)
+    val latestOnHorizontalDrag = rememberUpdatedState(onHorizontalDrag)
     LaunchedEffect(scrollState) {
         snapshotFlow { scrollState.value }
             .distinctUntilChanged()
@@ -121,16 +125,29 @@ fun ReaderContent(
         modifier = modifier
             .fillMaxSize()
             .pointerInput(settings.gestureSettings, settings.tapZoneRatio) {
-                detectTapGestures(
-                    onTap = { offset -> onTap(offset, Size(size.width.toFloat(), size.height.toFloat())) },
-                    onDoubleTap = { onDoubleTap() }
+                val hasDoubleTap = settings.gestureSettings.doubleTapAction != GestureAction.NONE
+                awaitReaderTaps(
+                    onTap = { offset ->
+                        latestOnTap.value(offset, Size(size.width.toFloat(), size.height.toFloat()))
+                    },
+                    onDoubleTap = if (hasDoubleTap) {
+                        { offset ->
+                            val action = ReaderBehavior.tapAction(offset.x, size.width.toFloat(), settings)
+                            val pageZone = action == GestureAction.PREVIOUS_PAGE ||
+                                action == GestureAction.NEXT_PAGE
+                            if (!pageZone) latestOnDoubleTap.value()
+                            !pageZone
+                        }
+                    } else {
+                        null
+                    }
                 )
             }
             .pointerInput(settings.gestureSettings) {
                 var total = 0f
                 detectHorizontalDragGestures(
                     onDragStart = { total = 0f },
-                    onDragEnd = { onHorizontalDrag(total) },
+                    onDragEnd = { latestOnHorizontalDrag.value(total) },
                     onHorizontalDrag = { _, delta -> total += delta }
                 )
             }
@@ -208,6 +225,19 @@ fun ReaderContent(
 private enum class DragSide { START, END }
 
 /**
+ * Plain mutable holder for the paragraph's layout and window coordinates.
+ *
+ * These used to be Compose state written from `onTextLayout` / `onGloballyPositioned`. Every
+ * paragraph then invalidated its own composition on every layout pass (and on every scroll frame
+ * while coordinates changed), which is what made scrolling and page turns visibly janky. Selection
+ * changes are already state-driven; layout data only needs to be read when a selection exists.
+ */
+private class ParagraphLayoutSnapshot {
+    var layout: TextLayoutResult? = null
+    var coordinates: LayoutCoordinates? = null
+}
+
+/**
  * One selectable paragraph: long-press selects a word, dragging extends the range, the two
  * handles adjust either bound, and [ReaderSelectionBar] offers highlight / copy / bookmark.
  *
@@ -230,8 +260,7 @@ internal fun ReaderParagraph(
         buildParagraphContent(paragraph, paragraphStart, annotations, indent)
     }
     val selectionState = remember(paragraphStart) { mutableStateOf<TextRange?>(null) }
-    val layoutState = remember(paragraphStart) { mutableStateOf<TextLayoutResult?>(null) }
-    val coordinatesState = remember(paragraphStart) { mutableStateOf<LayoutCoordinates?>(null) }
+    val layoutSnapshot = remember(paragraphStart) { ParagraphLayoutSnapshot() }
     val clipboard = LocalClipboardManager.current
     val viewConfiguration = LocalViewConfiguration.current
 
@@ -242,7 +271,7 @@ internal fun ReaderParagraph(
     val handleTouchRadius = with(density) { 28.dp.toPx() }
 
     fun extendFromLongPress(position: Offset) {
-        val layout = layoutState.value ?: return
+        val layout = layoutSnapshot.layout ?: return
         val offset = layout.getOffsetForPosition(position).coerceIn(0, layout.layoutInput.text.length)
         val current = selectionState.value
         selectionState.value = if (current == null) {
@@ -255,7 +284,7 @@ internal fun ReaderParagraph(
     }
 
     fun dragHandle(side: DragSide, position: Offset) {
-        val layout = layoutState.value ?: return
+        val layout = layoutSnapshot.layout ?: return
         val current = selectionState.value ?: return
         val offset = layout.getOffsetForPosition(position).coerceIn(0, layout.layoutInput.text.length)
         selectionState.value = when (side) {
@@ -292,13 +321,13 @@ internal fun ReaderParagraph(
     Text(
         text = content.annotatedString,
         style = bodyStyle,
-        onTextLayout = { layoutState.value = it },
+        onTextLayout = { layoutSnapshot.layout = it },
         modifier = Modifier
             .padding(bottom = paragraphGap)
-            .onGloballyPositioned { coordinatesState.value = it }
+            .onGloballyPositioned { layoutSnapshot.coordinates = it }
             .drawWithContent {
                 drawContent()
-                val layout = layoutState.value
+                val layout = layoutSnapshot.layout
                 val range = selectionState.value
                 if (layout != null && range != null && !range.collapsed) {
                     selectionRects(layout, range).forEach { rect ->
@@ -310,10 +339,10 @@ internal fun ReaderParagraph(
                     }
                 }
             }
-            .pointerInput(layoutState.value, paragraphStart) {
+            .pointerInput(paragraphStart) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    val layout = layoutState.value
+                    val layout = layoutSnapshot.layout
                     val selection = selectionState.value
                     val handles = if (layout != null && selection != null) handlePositions(layout, selection) else null
 
@@ -338,24 +367,18 @@ internal fun ReaderParagraph(
                             change.consume()
                             extendFromLongPress(change.position)
                         }
+                    } else if (selectionState.value != null) {
+                        // A plain tap or scroll cancels the selection without consuming the event,
+                        // so the parent tap zone still wakes the controls or turns the page.
+                        selectionState.value = null
                     }
                 }
-            }
-            .pointerInput(paragraphStart) {
-                detectTapGestures(
-                    onTap = { selectionState.value = null },
-                    onDoubleTap = { position ->
-                        val layout = layoutState.value ?: return@detectTapGestures
-                        val offset = layout.getOffsetForPosition(position)
-                        selectionState.value = layout.getWordBoundary(offset)
-                    }
-                )
             }
     )
 
     val selection = selectionState.value
-    val layout = layoutState.value
-    val coordinates = coordinatesState.value
+    val layout = layoutSnapshot.layout
+    val coordinates = layoutSnapshot.coordinates
     if (selection != null && layout != null && coordinates != null && !selection.collapsed) {
         val displayText = layout.layoutInput.text
         val startBox = layout.getBoundingBox(selection.start)

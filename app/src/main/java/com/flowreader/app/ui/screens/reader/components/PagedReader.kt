@@ -2,13 +2,15 @@ package com.flowreader.app.ui.screens.reader.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Text
@@ -17,12 +19,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -82,19 +86,36 @@ fun PagedReader(
     val gap = paragraphSpacing(settings)
     val textMeasurer = rememberTextMeasurer()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val latestOnMiddleTap = rememberUpdatedState(onMiddleTap)
+    val latestOnDoubleTap = rememberUpdatedState(onDoubleTap)
+    val latestOnHorizontalDrag = rememberUpdatedState(onHorizontalDrag)
+    val latestOnPageChanged = rememberUpdatedState(onPageChanged)
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(palette.background)
+            // System bars (notably the gesture-navigation bar) are part of the safe area: pages
+            // must be measured and padded inside it or the last lines sit under the gesture pill.
+            .windowInsetsPadding(WindowInsets.systemBars)
     ) {
-        val contentWidth = ReaderMetrics.contentWidthDp(maxWidth.value, settings.fontSize).dp
-        val contentWidthPx = with(androidx.compose.ui.platform.LocalDensity.current) { contentWidth.toPx() }
-        val pageHeightPx = with(androidx.compose.ui.platform.LocalDensity.current) {
-            (maxHeight - 80.dp).coerceAtLeast(1.dp).toPx().toInt()
+        val density = LocalDensity.current
+        val horizontalPadding = FlowSpacing.lg
+        val verticalPadding = 40.dp
+        val availableWidth = (maxWidth - horizontalPadding * 2).coerceAtLeast(0.dp)
+        val contentWidth = ReaderMetrics.contentWidthDp(availableWidth.value, settings.fontSize).dp
+        val contentWidthPx = with(density) { contentWidth.toPx() }
+        val pageHeightPx = with(density) {
+            (maxHeight - verticalPadding * 2).coerceAtLeast(1.dp).toPx().toInt()
         }
         val indentEnabled = ReaderMetrics.firstLineIndentSp(settings.fontSize, settings.firstLineIndent) > 0f
-        val gapPx = with(androidx.compose.ui.platform.LocalDensity.current) { gap.toPx() }.roundToInt()
+        val gapPx = with(density) { gap.toPx() }.roundToInt()
+        // Rendered spacing per fragment (title bottom padding, heading top+bottom padding,
+        // paragraph bottom padding) must be part of the measured height. Previously it was
+        // under-measured, so the last lines overflowed the page and disappeared under the
+        // navigation bar.
+        val titleGapPx = with(density) { FlowSpacing.xl.toPx() }.roundToInt()
+        val headingGapPx = with(density) { (FlowSpacing.sm + FlowSpacing.md).toPx() }.roundToInt()
 
         fun measureBlock(text: String, indent: Boolean, isTitle: Boolean): Int {
             val display = buildParagraphContent(text, 0, emptyList(), indent && !isTitle).annotatedString
@@ -108,14 +129,28 @@ fun PagedReader(
                 style = style,
                 constraints = androidx.compose.ui.unit.Constraints(maxWidth = contentWidthPx.toInt())
             )
-            return result.size.height.toInt()
+            val extra = when {
+                isTitle -> titleGapPx
+                text.startsWith("## ") -> headingGapPx
+                else -> gapPx
+            }
+            return result.size.height.toInt() + extra
         }
 
-        val paginator = remember(chapter, settings, maxWidth, maxHeight, textMeasurer) {
+        val paginator = remember(
+            chapter,
+            settings,
+            contentWidthPx,
+            pageHeightPx,
+            gapPx,
+            titleGapPx,
+            headingGapPx,
+            textMeasurer
+        ) {
             ChapterPaginator(::measureBlock)
         }
 
-        val blocks = remember(chapter.content) {
+        val blocks = remember(chapter.title, chapter.content, indentEnabled) {
             buildList {
                 add(Block(chapter.title, 0, isTitle = true))
                 var cumulative = 0
@@ -134,8 +169,9 @@ fun PagedReader(
             }
         }
 
-        val pages = remember(blocks, paginator, pageHeightPx, gapPx) {
-            paginator.paginate(blocks, pageHeightPx, gapPx)
+        val pages = remember(blocks, paginator, pageHeightPx) {
+            // All fragment spacing is already folded into measureBlock above.
+            paginator.paginate(blocks, pageHeightPx, gapPx = 0)
         }
 
         if (pages.isEmpty()) {
@@ -165,7 +201,7 @@ fun PagedReader(
                     .distinctUntilChanged()
                     .collect { page ->
                         val fraction = if (pages.size > 1) page.toFloat() / (pages.size - 1) else 0f
-                        onPageChanged(page, fraction)
+                        latestOnPageChanged.value(page, fraction)
                     }
             }
 
@@ -177,12 +213,13 @@ fun PagedReader(
                         var total = 0f
                         detectHorizontalDragGestures(
                             onDragStart = { total = 0f },
-                            onDragEnd = { onHorizontalDrag(total) },
+                            onDragEnd = { latestOnHorizontalDrag.value(total) },
                             onHorizontalDrag = { _, delta -> total += delta }
                         )
                     }
                     .pointerInput(settings.gestureSettings, settings.tapZoneRatio, pages.size) {
-                        detectTapGestures(
+                        val hasDoubleTap = settings.gestureSettings.doubleTapAction != GestureAction.NONE
+                        awaitReaderTaps(
                             onTap = { offset ->
                                 val action = ReaderBehavior.tapAction(offset.x, size.width.toFloat(), settings)
                                 when (action) {
@@ -196,10 +233,20 @@ fun PagedReader(
                                             scope.launch { pagerState.scrollToPage(pagerState.currentPage + 1) }
                                         }
                                     }
-                                    else -> onMiddleTap()
+                                    else -> latestOnMiddleTap.value()
                                 }
                             },
-                            onDoubleTap = { onDoubleTap() }
+                            onDoubleTap = if (hasDoubleTap) {
+                                { offset ->
+                                    val action = ReaderBehavior.tapAction(offset.x, size.width.toFloat(), settings)
+                                    val pageZone = action == GestureAction.PREVIOUS_PAGE ||
+                                        action == GestureAction.NEXT_PAGE
+                                    if (!pageZone) latestOnDoubleTap.value()
+                                    !pageZone
+                                }
+                            } else {
+                                null
+                            }
                         )
                     }
             ) { pageIndex ->

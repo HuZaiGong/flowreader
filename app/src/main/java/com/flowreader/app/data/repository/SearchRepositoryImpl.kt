@@ -115,8 +115,14 @@ class SearchRepositoryImpl @Inject constructor(
     override suspend fun indexBook(bookId: Long, force: Boolean) {
         val book = bookRepository.getBookById(bookId) ?: return
         if (book.format == BookFormat.COMIC) return
-        if (!force && bookId in fullTextSearch.indexedBookIds()) return
-        fullTextSearch.withIndexLock { indexBookLocked(book) }
+        fullTextSearch.withIndexLock {
+            // Re-check under the lock: two callers (opening a book and an in-book search) can
+            // arrive while the first is still indexing, and the second must join the result
+            // instead of re-indexing the whole book a second time.
+            if (force || bookId !in fullTextSearch.indexedBookIds()) {
+                indexBookLocked(book)
+            }
+        }
     }
 
     override suspend fun removeBookFromIndex(bookId: Long) {

@@ -49,25 +49,29 @@ import com.flowreader.core.R
 fun SkeletonBox(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(FlowRadius.sm)) {
     val base = MaterialTheme.colorScheme.surfaceVariant
     val highlight = MaterialTheme.colorScheme.surface
-    val animate = !LocalInspectionMode.current
-
-    val transition = rememberInfiniteTransition(label = "skeleton")
-    val progress by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = SHIMMER_MS, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "shimmer"
-    )
+    val inspection = LocalInspectionMode.current
+    val progress = if (inspection) {
+        0f
+    } else {
+        val transition = rememberInfiniteTransition(label = "skeleton")
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = SHIMMER_MS, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "shimmer"
+        )
+        animated
+    }
 
     Box(
         modifier = modifier
             .clip(shape)
             .drawBehind {
                 val width = size.width.coerceAtLeast(1f)
-                val sweep = if (animate) progress * width * 2f - width else 0f
+                val sweep = if (inspection) 0f else progress * width * 2f - width
                 drawRect(
                     brush = Brush.linearGradient(
                         colors = listOf(base, highlight, base),

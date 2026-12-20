@@ -1,11 +1,11 @@
 # FlowReader（心流阅读）
 
 > 本文是 [AGENTS.md](AGENTS.md) 的中文对照版。两份内容保持同步；**当文档与源码冲突时，一律以源码为准**。
-> （v56.6.2 重写，v56.6.3 同步：此前这份镜像停在 v45，声称项目「没有网络功能」、领域接口都在 `BookRepository.kt`、只有一个测试文件、没有 ktlint —— 全部已不成立。）
+> （v56.6.2 重写，v56.7 同步：此前这份镜像停在 v45，声称项目「没有网络功能」、领域接口都在 `BookRepository.kt`、只有一个测试文件、没有 ktlint —— 全部已不成立。）
 
 离线优先的 Android 电子书阅读器：Jetpack Compose + Material 3、Clean Architecture + MVVM、Hilt DI、Room + FTS5。所有数据留在设备上——无账号、无统计、无同步。支持 EPUB / TXT / PDF / Markdown / FB2 / MOBI / JPG-PNG-WebP / ZIP / CBZ（只读；DRM 一律拒绝）。文档与用户可见字符串用中文，代码、标识符与注释用英文。
 
-Gradle 模块：`:app`、`:core`、`:data`、`:domain`、`:feature:library`、`:feature:reader`。包名 `com.flowreader.app`，applicationId `com.flowreader.app`，minSdk 26，compile/target SDK 35，GPL-3.0。当前构建文件版本 `56.6.3`（versionCode 5663），与 `CHANGELOG.md` 最新条目 v56.6.3 一致。
+Gradle 模块：`:app`、`:core`、`:data`、`:domain`、`:feature:library`、`:feature:reader`。包名 `com.flowreader.app`，applicationId `com.flowreader.app`，minSdk 26，compile/target SDK 35，GPL-3.0。当前构建文件版本 `56.7`（versionCode 5670），与 `CHANGELOG.md` 最新条目 v56.7 一致。
 
 ## 命令
 
@@ -169,14 +169,14 @@ Gradle 模块：`:app`、`:core`、`:data`、`:domain`、`:feature:library`、`:
 ## 项目文档与开发环境产物
 
 - `README.md` / `README_EN.md` —— 中英文产品概览，架构与门禁信息保留但移到功能介绍之后。两份都在当时对着代码核对过（色板数、实体数、覆盖率、备份那条）；结构方面仍以 `AGENTS.md` / `ARCHITECTURE.md` 为准，且两份 README 必须互相同步。
-- `ARCHITECTURE.md` —— 当前 v56.6.3 的模块地图、依赖方向、持久化边界（含 FTS 索引生命周期）、导航外壳与质量门禁。
-- `CHANGELOG.md` —— 完整的语义化版本更新日志，中文；最新条目 v56.6.3。
-- `ROADMAP.md` —— 产品计划与「否决清单」；现状评估已更新至 v56.6.3；新增触及原则（离线优先、性能、克制）的功能前，必先查阅。
+- `ARCHITECTURE.md` —— 当前 v56.7 的模块地图、依赖方向、持久化边界（含 FTS 索引生命周期）、导航外壳与质量门禁。
+- `CHANGELOG.md` —— 完整的语义化版本更新日志，中文；最新条目 v56.7。
+- `ROADMAP.md` —— 产品计划与「否决清单」；现状评估已更新至 v56.7；新增触及原则（离线优先、性能、克制）的功能前，必先查阅。
 - `SECURITY_AUDIT_REPORT.md` —— v56.3/v56.4 安全审计，中文。结论：0 高危、2 中危（ContentProvider 阻塞 Binder、FileProvider 授权过宽）、3 低危（含那个潜伏的令牌 bug）、2 信息级；未发现可远程或可由第三方利用的活跃漏洞。
 - `SECURITY_FIX_SUMMARY.md` —— v56.4.1 所修问题的中文小结（CVE-LOCAL-001 令牌生成器、移除 ContentProvider 的 `runBlocking`、FileProvider 收窄）。
 - `SECURITY_REVIEW_2026-08-20.md` —— v56.6.1 基线的第三方静态审查记录，7 条事项均于 v56.6.2 处置，含定位更正与处置状态表；属历史记录。
 - `docs/page_turn_evaluation.md` —— v56 评估，结论为模拟翻页不实现，且不得获得 UI 入口。
 - `docs/search_fix_plan.md` —— v56.6.3 搜索整改的分析与方案记录，已实施归档；实施结果见 `CHANGELOG.md`。
 - `V56.5.0_PLAN.md` —— v56.5.0 计划之已实施归档；`UI_REFACTOR_PLAN.md` 为 v52 时期迁移计划。
-- `CLAUDE.md` / `CLAUDE_CN.md` —— 现行代理指南（保持同步；中文版为译文，事实以英文版为准）。`AGENTS_CN.md` 为 `AGENTS.md` 之常规中文对照（v56.6.2 重写、v56.6.3 同步）。
+- `CLAUDE.md` / `CLAUDE_CN.md` —— 现行代理指南（保持同步；中文版为译文，事实以英文版为准）。`AGENTS_CN.md` 为 `AGENTS.md` 之常规中文对照（v56.6.2 重写、v56.7 同步）。
 - `.opencode/` + `providers.yaml`（及 `providers.yaml.example`）、`index.html`、`.claude/settings.local.json` 属于开发／AI 工具的环境产物，不是应用代码。

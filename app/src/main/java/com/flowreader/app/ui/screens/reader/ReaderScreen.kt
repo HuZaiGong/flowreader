@@ -26,6 +26,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -78,7 +80,6 @@ fun ReaderScreen(
     val settings = uiState.readingSettings
     val defaultBookmarkLabel = stringResource(R.string.reader_bookmark_default)
     var isProgressDragging by remember { mutableStateOf(false) }
-    var isOverflowExpanded by remember { mutableStateOf(false) }
     var isProgrammaticScroll by remember { mutableStateOf(false) }
 
     // GetContent rather than OpenDocument: no persistable permission is needed because the importer
@@ -200,7 +201,7 @@ fun ReaderScreen(
     // Page fractions must be snapshot state, not a plain ViewModel property read inside the lambda.
     val pageFractionState = viewModel.chapterFractionState.collectAsState()
     val usePageFraction = settings.pageMode == PageMode.PAGED || uiState.book?.format == BookFormat.COMIC
-    val chapterFraction: Float by remember(usePageFraction) {
+    val chapterFractionState = remember(usePageFraction) {
         derivedStateOf {
             if (usePageFraction) {
                 pageFractionState.value
@@ -209,14 +210,65 @@ fun ReaderScreen(
             }
         }
     }
+    val latestSettings = rememberUpdatedState(settings)
+    val latestDefaultBookmarkLabel = rememberUpdatedState(defaultBookmarkLabel)
+
+    val onReaderTap: (Offset, Size) -> Unit = remember(viewModel, dispatchGesture) {
+        { offset, size ->
+            dispatchGesture(ReaderBehavior.tapAction(offset.x, size.width, latestSettings.value))
+        }
+    }
+    val onReaderDoubleTap: () -> Unit = remember(dispatchGesture) {
+        { dispatchGesture(latestSettings.value.gestureSettings.doubleTapAction) }
+    }
+    val onReaderHorizontalDrag: (Float) -> Unit = remember(dispatchGesture) {
+        { drag -> dispatchGesture(ReaderBehavior.swipeAction(drag, latestSettings.value)) }
+    }
+    val onHighlightSelection: (String, Int, Int) -> Unit = remember(viewModel) {
+        { text, start, end -> viewModel.addAnnotation(text, start, end) }
+    }
+    val onBookmarkSelection: (String, Int, Int) -> Unit = remember(viewModel) {
+        { text, _, _ -> viewModel.addBookmark(text.ifBlank { latestDefaultBookmarkLabel.value }) }
+    }
+    val onReaderPositionChanged: (Int) -> Unit = remember(viewModel, chapterFractionState) {
+        { position -> viewModel.updatePosition(position, chapterFractionState.value) }
+    }
+    val onPagedChanged: (Int, Float) -> Unit = remember(viewModel) {
+        { page, fraction ->
+            val changed = page != viewModel.uiState.value.currentPosition
+            viewModel.updatePosition(page, fraction)
+            if (changed) viewModel.hideControls()
+        }
+    }
+    val onComicTap: (Offset, Size) -> Unit = remember(viewModel, dispatchGesture) {
+        { offset, size -> dispatchGesture(ReaderBehavior.tapAction(offset.x, size.width, latestSettings.value)) }
+    }
+    val onComicHorizontalDrag: (Float) -> Unit = remember(dispatchGesture) {
+        { drag -> dispatchGesture(ReaderBehavior.swipeAction(drag, latestSettings.value)) }
+    }
+    val onComicPageVisible: (Int) -> Unit = remember(viewModel) {
+        { index ->
+            val changed = index != viewModel.uiState.value.currentChapterIndex
+            viewModel.setCurrentComicPage(index)
+            if (changed) viewModel.hideControls()
+        }
+    }
+    val onComicPositionChanged: (Int) -> Unit = remember(viewModel) {
+        { position ->
+            val total = viewModel.uiState.value.chapters.size
+            val fraction = if (total > 1) position.toFloat() / (total - 1) else 0f
+            viewModel.updatePosition(position, fraction)
+        }
+    }
 
     val controlsVisible = uiState.showControls && uiState.error == null && !uiState.isLoading
-    val controlsAutoHidePaused = isProgressDragging || isOverflowExpanded ||
+    val controlsAutoHidePaused = isProgressDragging ||
         uiState.showChapterList || uiState.showSearch || uiState.showSettings ||
         uiState.showAnnotations || uiState.showBookmarks || uiState.shareText != null
 
-    // Per issue #9 the bars appear on entry, then get out of the way while reading. Any dialog,
-    // the overflow menu or a slider drag pauses the countdown; leaving one restarts it in full.
+    // Per issue #9 the bars appear on entry, then get out of the way while reading. Any dialog or
+    // slider drag pauses the countdown; leaving one restarts it in full. The overflow menu is not a
+    // pause: keeping it open must not pin the control bar on screen forever.
     ReaderControlsAutoHideEffect(
         visible = controlsVisible,
         paused = controlsAutoHidePaused,
@@ -256,20 +308,10 @@ fun ReaderScreen(
                         currentChapterIndex = uiState.currentChapterIndex,
                         settings = settings,
                         palette = palette,
-                        onTap = { offset, size ->
-                            dispatchGesture(ReaderBehavior.tapAction(offset.x, size.width, settings))
-                        },
-                        onHorizontalDrag = { drag -> dispatchGesture(ReaderBehavior.swipeAction(drag, settings)) },
-                        onPageVisible = { index ->
-                            val changed = index != viewModel.uiState.value.currentChapterIndex
-                            viewModel.setCurrentComicPage(index)
-                            if (changed) viewModel.hideControls()
-                        },
-                        onPositionChanged = { position ->
-                            val total = viewModel.uiState.value.chapters.size
-                            val fraction = if (total > 1) position.toFloat() / (total - 1) else 0f
-                            viewModel.updatePosition(position, fraction)
-                        }
+                        onTap = onComicTap,
+                        onHorizontalDrag = onComicHorizontalDrag,
+                        onPageVisible = onComicPageVisible,
+                        onPositionChanged = onComicPositionChanged
                     )
                 } else if (book != null && book.format == BookFormat.PDF) {
                     PdfViewer(
@@ -292,22 +334,12 @@ fun ReaderScreen(
                         fontFamily = fontFamily,
                         annotations = uiState.annotations,
                         currentPosition = uiState.currentPosition,
-                        onPageChanged = { page, fraction ->
-                            val changed = page != viewModel.uiState.value.currentPosition
-                            viewModel.updatePosition(page, fraction)
-                            if (changed) viewModel.hideControls()
-                        },
-                        onMiddleTap = { viewModel.toggleControls() },
-                        onDoubleTap = { dispatchGesture(settings.gestureSettings.doubleTapAction) },
-                        onHorizontalDrag = { drag ->
-                            dispatchGesture(ReaderBehavior.swipeAction(drag, settings))
-                        },
-                        onHighlightSelection = { text, start, end ->
-                            viewModel.addAnnotation(text, start, end)
-                        },
-                        onBookmarkSelection = { text, _, _ ->
-                            viewModel.addBookmark(text.ifBlank { defaultBookmarkLabel })
-                        }
+                        onPageChanged = onPagedChanged,
+                        onMiddleTap = remember(viewModel) { { viewModel.toggleControls() } },
+                        onDoubleTap = onReaderDoubleTap,
+                        onHorizontalDrag = onReaderHorizontalDrag,
+                        onHighlightSelection = onHighlightSelection,
+                        onBookmarkSelection = onBookmarkSelection
                     )
                 } else {
                     ReaderContent(
@@ -317,22 +349,12 @@ fun ReaderScreen(
                         fontFamily = fontFamily,
                         scrollState = contentScrollState,
                         annotations = uiState.annotations,
-                        onTap = { offset, size ->
-                            dispatchGesture(ReaderBehavior.tapAction(offset.x, size.width, settings))
-                        },
-                        onDoubleTap = { dispatchGesture(settings.gestureSettings.doubleTapAction) },
-                        onHorizontalDrag = { drag ->
-                            dispatchGesture(ReaderBehavior.swipeAction(drag, settings))
-                        },
-                        onHighlightSelection = { text, start, end ->
-                            viewModel.addAnnotation(text, start, end)
-                        },
-                        onBookmarkSelection = { text, _, _ ->
-                            viewModel.addBookmark(text.ifBlank { defaultBookmarkLabel })
-                        },
-                        onPositionChanged = { position ->
-                            viewModel.updatePosition(position, chapterFraction)
-                        }
+                        onTap = onReaderTap,
+                        onDoubleTap = onReaderDoubleTap,
+                        onHorizontalDrag = onReaderHorizontalDrag,
+                        onHighlightSelection = onHighlightSelection,
+                        onBookmarkSelection = onBookmarkSelection,
+                        onPositionChanged = onReaderPositionChanged
                     )
                 }
             }
@@ -351,7 +373,7 @@ fun ReaderScreen(
                 currentChapter = currentChapterIndex + 1,
                 totalChapters = chapters.size,
                 progressProvider = {
-                    ReadingProgress.fraction(currentChapterIndex, chapterFraction, chapters.size)
+                    ReadingProgress.fraction(currentChapterIndex, chapterFractionState.value, chapters.size)
                 },
                 isTtsPlaying = uiState.isTtsPlaying,
                 palette = palette,
@@ -369,8 +391,7 @@ fun ReaderScreen(
                 onShareClick = { viewModel.shareProgress() },
                 onSettingsClick = { viewModel.showSettings(true) },
                 onProgressCommit = { viewModel.goToProgress(it) },
-                onProgressDraggingChange = { isProgressDragging = it },
-                onOverflowExpandedChange = { isOverflowExpanded = it }
+                onProgressDraggingChange = { isProgressDragging = it }
             )
         }
 
@@ -444,7 +465,7 @@ fun ReaderScreen(
                     val book = uiState.book ?: run { viewModel.clearShareText(); return@ShareProgressDialog }
                     val progress = ReadingProgress.fraction(
                         uiState.currentChapterIndex,
-                        chapterFraction,
+                        chapterFractionState.value,
                         uiState.chapters.size
                     )
                     val percent = if (progress.isFinite()) (progress * 100).toInt() else 0

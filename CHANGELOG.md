@@ -4,6 +4,32 @@
 
 ---
 
+## [v56.7] - 2026-12-20
+
+> 本版本聚焦应用全局流畅度与阅读器控制栏体验。针对高频路径的组合重组、状态写入、设置流广播与重复图片请求进行整改，并按 issue #9 实现阅读器控制栏自动隐藏。
+
+### 性能与流畅度
+
+- **阅读器高频回调不再驱动整页重组**：`ReaderContent` 改用 `snapshotFlow` 收集 `scrollState.value`，不在组合中直接读取滚动状态；`ReaderControls` 的进度条、拖动章节提示与百分比隔离至独立 `ReaderProgressPanel` 重组作用域；页面模式（PAGED）与漫画的章节比例改由 `ReaderViewModel.chapterFractionState`（`StateFlow`）驱动，避免普通字段无法触发 `derivedStateOf`。
+- **降低滚动期间 `uiState` 写入频率**：快速滚动时 `currentPosition` 仅按 250ms 节拍发布，`readingSpeed` 随 1.5s 一次的速度预测一并更新，保留会话统计、防抖保存进度与页数计算。
+- **转盘绘制阶段读取旋转角**：`WheelSpinner` 改用 `graphicsLayer` 在绘制阶段从 `rotationProvider` 读取旋转角，保留基于 `System.nanoTime()` 的帧动画，60 FPS 的 `rotationAngle` 更新不再重组 `WheelScreen`。
+- **设置流去重与外壳选择性发射**：`SettingsRepositoryImpl.appSettings` 对映射结果执行 `distinctUntilChanged()`，避免小组件快照与搜索历史写入触发无关广播；`AppShellViewModel` 仅在外壳消费的主题、配色与语言字段变化时发射；阅读器 `loadSettings()` 对阅读设置去重，避免重复启动护眼计时。
+- **减少重复图片请求与磁盘检查**：`BookCover` 按 `context` 与 `coverPath` 记忆 `ImageRequest`；`ReaderBackground` 按路径记忆背景文件有效性检查。
+
+### 阅读器控制栏自动隐藏（issue #9）
+
+- 进入阅读器后控制栏短暂显示约 3 秒，随后自动收起。
+- 正文开始滚动、翻页或切换章节时立即隐藏；章节列表、设置、搜索、书签、标注、分享对话框、溢出菜单或进度条拖动期间暂停计时，关闭对话框、收起菜单或松开进度条后重新计满 3 秒。
+- 点击屏幕中间（`TOGGLE_CONTROLS`）或通过 TalkBack 自定义操作可随时切换控制栏显示。
+- 章节恢复跳转不误判为用户滚动；新增 `ReaderAutoHideTest` 覆盖自动隐藏、暂停重启与隐藏状态。
+
+### 测试与文档
+
+- 新增 `ReaderAutoHideTest`、`WheelScreenTest`、`SettingsRepositoryFlowTest`、`AppShellViewModelTest`；全量测试文件增至 70 个，测试广度提升至 97.2%（70/72）。
+- 同步更新 `AGENTS.md`、`AGENTS_CN.md`、`CLAUDE.md`、`CLAUDE_CN.md`、`ARCHITECTURE.md`、`README.md`、`README_EN.md` 与 `ROADMAP.md`。
+
+---
+
 ## [v56.6.3] - 2026-08-24
 
 > 本版本对全项目搜索功能实施整体整改。经核查，中文全文检索自 FTS 索引建立以来即处于不可用状态，另有索引生命周期、查询转义、历史记录存储等 10 项独立缺陷。本次一并处理，并补充可执行真实 FTS5 查询的测试手段。

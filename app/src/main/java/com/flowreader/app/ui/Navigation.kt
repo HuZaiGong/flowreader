@@ -88,6 +88,7 @@ sealed class Screen(val route: String, @StringRes val titleRes: Int, val icon: I
 }
 
 private val bottomNavItems = listOf(Screen.Library, Screen.Stats, Screen.Settings)
+private val BOTTOM_NAV_ROUTES = bottomNavItems.map { it.route }.toSet()
 
 /** Material guidance: 600dp is the compact/medium breakpoint (rail instead of bottom bar). */
 private const val MEDIUM_MIN_WIDTH_DP = 600
@@ -223,18 +224,30 @@ private fun FlowNavHost(
         navController = navController,
         startDestination = Screen.Library.route,
         enterTransition = {
-            fadeIn(animationSpec = tween(FlowMotion.STANDARD_MS, easing = FlowMotion.standard)) +
-                slideInHorizontally(
-                    animationSpec = tween(FlowMotion.STANDARD_MS, easing = FlowMotion.standard),
-                    initialOffsetX = { it / 24 }
-                )
+            val quickTab = initialState.destination.route in BOTTOM_NAV_ROUTES &&
+                targetState.destination.route in BOTTOM_NAV_ROUTES
+            if (quickTab) {
+                fadeIn(animationSpec = tween(FlowMotion.QUICK_MS, easing = FlowMotion.standard))
+            } else {
+                fadeIn(animationSpec = tween(FlowMotion.STANDARD_MS, easing = FlowMotion.standard)) +
+                    slideInHorizontally(
+                        animationSpec = tween(FlowMotion.STANDARD_MS, easing = FlowMotion.standard),
+                        initialOffsetX = { it / 24 }
+                    )
+            }
         },
         exitTransition = {
-            fadeOut(animationSpec = tween(FlowMotion.STANDARD_MS, easing = FlowMotion.standard)) +
-                slideOutHorizontally(
-                    animationSpec = tween(FlowMotion.STANDARD_MS, easing = FlowMotion.standard),
-                    targetOffsetX = { -it / 24 }
-                )
+            val quickTab = initialState.destination.route in BOTTOM_NAV_ROUTES &&
+                targetState.destination.route in BOTTOM_NAV_ROUTES
+            if (quickTab) {
+                fadeOut(animationSpec = tween(FlowMotion.QUICK_MS, easing = FlowMotion.standard))
+            } else {
+                fadeOut(animationSpec = tween(FlowMotion.STANDARD_MS, easing = FlowMotion.standard)) +
+                    slideOutHorizontally(
+                        animationSpec = tween(FlowMotion.STANDARD_MS, easing = FlowMotion.standard),
+                        targetOffsetX = { -it / 24 }
+                    )
+            }
         }
     ) {
         composable(Screen.Library.route) {

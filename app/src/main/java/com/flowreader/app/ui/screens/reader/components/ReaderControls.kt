@@ -82,7 +82,6 @@ fun ReaderControls(
     onSettingsClick: () -> Unit,
     onProgressCommit: (Float) -> Unit,
     onProgressDraggingChange: (Boolean) -> Unit,
-    onOverflowExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var overflowExpanded by remember { mutableStateOf(false) }
@@ -139,25 +138,18 @@ fun ReaderControls(
                     )
                 }
                 Box {
-                    IconButton(onClick = {
-                        overflowExpanded = true
-                        onOverflowExpandedChange(true)
-                    }) {
+                    IconButton(onClick = { overflowExpanded = true }) {
                         Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.action_more), tint = palette.text)
                     }
                     DropdownMenu(
                         expanded = overflowExpanded,
-                        onDismissRequest = {
-                            overflowExpanded = false
-                            onOverflowExpandedChange(false)
-                        }
+                        onDismissRequest = { overflowExpanded = false }
                     ) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.reader_menu_settings)) },
                             leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
                             onClick = {
                                 overflowExpanded = false
-                                onOverflowExpandedChange(false)
                                 onSettingsClick()
                             }
                         )
@@ -166,7 +158,6 @@ fun ReaderControls(
                             leadingIcon = { Icon(Icons.Default.Highlight, contentDescription = null) },
                             onClick = {
                                 overflowExpanded = false
-                                onOverflowExpandedChange(false)
                                 onAnnotationClick()
                             }
                         )
@@ -175,7 +166,6 @@ fun ReaderControls(
                             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                             onClick = {
                                 overflowExpanded = false
-                                onOverflowExpandedChange(false)
                                 onSearchClick()
                             }
                         )
@@ -184,7 +174,6 @@ fun ReaderControls(
                             leadingIcon = { Icon(Icons.Default.Fullscreen, contentDescription = null) },
                             onClick = {
                                 overflowExpanded = false
-                                onOverflowExpandedChange(false)
                                 onImmersiveClick()
                             }
                         )
@@ -193,7 +182,6 @@ fun ReaderControls(
                             leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
                             onClick = {
                                 overflowExpanded = false
-                                onOverflowExpandedChange(false)
                                 onShareClick()
                             }
                         )

@@ -120,15 +120,15 @@ FlowReader（心流阅读）是离线优先的 Android 电子书阅读器：Jetp
 - **判断「密钥是否已提交」要看 `git ls-files -v` 和全历史扫描，不能读工作区文件**——根目录 `providers.yaml` 被标了 `skip-worktree`，工作区内容与 HEAD 不同而 `git status` 永远干净。另一条推论：论证「某个值不是密钥」不需要引用那个值。
 - **release 签名要在产物上验证**（`apksigner verify --print-certs`），并且先比 APK 与 `keystore.properties` 的时间戳——旧产物验证出 debug 签名，现象跟修复没生效一样。
 
-## 文档现状（v56.6.3 核对）
+## 文档现状（v56.7 核对）
 
-以下文档已按 v56.6.3 源码逐项核对并同步：`AGENTS.md` 的覆盖率与 `:feature:*` 描述、README 的版本号／覆盖率／搜索说明、ROADMAP 的版本戳与搜索整改记录、CLAUDE 两份镜像的 FTS 架构与测试分布。当前状态：
+以下文档已按 v56.7 源码逐项核对并同步：`AGENTS.md` 的覆盖率与 `:feature:*` 描述、README 的版本号／覆盖率／搜索说明、ROADMAP 的版本戳与搜索整改记录、CLAUDE 两份镜像的 FTS 架构与测试分布。当前状态：
 
-- `AGENTS.md` / `AGENTS_CN.md` —— 结构与行为陷阱的权威。`AGENTS.md` 按用户约定以中文官场官话书写，为结构与行为陷阱之权威；`AGENTS_CN.md` 为常规中文对照（v56.6.2 重写，v56.6.3 同步）。
-- `README.md` / `README_EN.md` —— v56.6.1 重写为面向读者的散文，并已同步至 v56.6.3（版本、覆盖率、搜索行为、持久化说明与安全边界）；两份必须互相同步。
-- `ROADMAP.md` —— 已更新到 v56.6.3，含「否决清单」、待决事项、v56.6.3 搜索整改记录与流程债。
-- `ARCHITECTURE.md` —— 当前 v56.6.3 的模块地图、依赖方向、持久化边界（含 FTS 索引生命周期）、导航外壳与测试门禁；它描述现状，不承载未来迁移计划。
-- `CHANGELOG.md` —— 最新条目 v56.6.3。
+- `AGENTS.md` / `AGENTS_CN.md` —— 结构与行为陷阱的权威。`AGENTS.md` 按用户约定以中文官场官话书写，为结构与行为陷阱之权威；`AGENTS_CN.md` 为常规中文对照（v56.6.2 重写，v56.7 同步）。
+- `README.md` / `README_EN.md` —— v56.6.1 重写为面向读者的散文，并已同步至 v56.7（版本、覆盖率、搜索行为、持久化说明与安全边界）；两份必须互相同步。
+- `ROADMAP.md` —— 已更新到 v56.7，含「否决清单」、待决事项、v56.6.3 搜索整改记录与流程债。
+- `ARCHITECTURE.md` —— 当前 v56.7 的模块地图、依赖方向、持久化边界（含 FTS 索引生命周期）、导航外壳与测试门禁；它描述现状，不承载未来迁移计划。
+- `CHANGELOG.md` —— 最新条目 v56.7。
 - `docs/page_turn_evaluation.md` —— v56 评估，结论为仿真翻页不实现且不得获得 UI 入口。
 - `docs/search_fix_plan.md` —— v56.6.3 搜索整改的分析与方案记录，已实施归档。
 - `V56.5.0_PLAN.md` —— v56.5.0 计划之已实施归档；`UI_REFACTOR_PLAN.md` 为 v52 时期迁移计划。
