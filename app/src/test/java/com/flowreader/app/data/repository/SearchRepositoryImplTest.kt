@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Tests the index *lifecycle*, not the queries — `FullTextSearchEngineTest` covers those against a
- * real FTS5 build.
+ * real FTS4 build.
  *
  * The behaviour under test is what made global search unusable: `searchChapters()` compared the
  * library's id set against an in-memory flag that did not survive process death, so the first search

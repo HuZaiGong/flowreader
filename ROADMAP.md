@@ -1,6 +1,6 @@
 # FlowReader 长期规划书
 
-> 版本: v56.7 | 更新: 2026-12-20
+> 版本: v56.8 | 更新: 2026-12-20
 
 ---
 
@@ -17,7 +17,7 @@ FlowReader 是一款**纯本地、离线优先**的 Android 电子书阅读器�
 
 ---
 
-## 二、现状评估 (v56.7)
+## 二、现状评估 (v56.8)
 
 ### 已完成的核心能力
 
@@ -27,7 +27,7 @@ FlowReader 是一款**纯本地、离线优先**的 Android 电子书阅读器�
 | 阅读排版 | ✅ 稳定 | 字体/字号/行距/翻页模式/屏幕常亮/专注模式；18 套阅读色板 + 自定义背景（带强制可读性蒙层） |
 | 应用配色 | ✅ 扩展 | 12 套内置配色 + 跟随壁纸 + 自调色（色相环／光谱条调色台）；任意种子色由 `SeedColorScheme` 保证 WCAG AA |
 | 多语言 | ✅ 扩展 | 9 种语言（zh / en / ja / ko / de / es / fr / pt / ru），应用内随时切换 |
-| 全文搜索 (FTS5) | ✅ 已整改 | 单书与全库共用折叠流重叠二元组索引（v56.6.3），中文、单字及跨标点检索可用；索引状态持久化、维护运行于 `@ApplicationScope`，界面显示进度与命中高亮，结果标明书籍来源 |
+| 全文搜索 (FTS4) | ✅ 已修复 | 单书与全库共用折叠流重叠二元组索引（v56.6.3）；v56.8 因 Android 系统 SQLite 未编译 FTS5 而迁移至 FTS4，真机检索恢复，schema 版本 3。索引状态持久化、维护运行于 `@ApplicationScope`，界面显示进度与命中高亮，结果标明书籍来源 |
 | 标注/高亮 | ✅ 稳定 | 5 色高亮，批注笔记，CRUD |
 | 阅读统计 | ✅ 可用 | 分页/漫画按页索引累计；滑动/无动画模式仍以滚动像素作为字符位置代理，周/月报告与目标可用但绝对字数不应视为精确值 |
 | 决策转盘 | ✅ 稳定 | 自定义选项和颜色，60fps 动画 |
@@ -52,7 +52,7 @@ FlowReader 是一款**纯本地、离线优先**的 Android 电子书阅读器�
 - Room DB version 7，已有 4→5、5→6、6→7 显式迁移，无 destructive migration 兜底
 - 分页模式进度以"页号"为位置语义，与滚动模式像素语义并存；切换模式后进度按章内比例近似恢复。v56.4.3 起这两种单位由 `ReaderPositionUnit` 显式区分，阅读统计各走各的计数路径
 - **滑动/无动画模式的阅读统计仍以滚动像素近似字符位置**：`ReaderContent` 把 `ScrollState.value` 传入 `ReaderSessionTracker.recordProgress()`；分页和漫画则走 `ReaderPositionUnit.PAGE_INDEX`。因此 SLIDE/NONE 下的已读字数、速度和页数适合看趋势，不应当作排版无关的精确值。后续若改为像素到字符的映射，需要同步调整统计口径和测试。
-- **全文索引的已知边界**：索引流为折叠后重叠二元组，体积约为原文折叠流的 3 倍；`MAX_INDEX_CHARS = 500_000` 使超长单章尾部不入索引；仅出现在折叠流最末位的单个码点不可达。上述均属 v56.6.3 明确接受的设计取舍。
+- **全文索引的已知边界**：索引固定使用 FTS4（Android 系统 SQLite 不含 FTS5，不得改回）；索引流为折叠后重叠二元组，体积约为原文折叠流的 3 倍；`MAX_INDEX_CHARS = 500_000` 使超长单章尾部不入索引；仅出现在折叠流最末位的单个码点不可达。上述均属 v56.6.3 明确接受的设计取舍。
 
 ### 静态审查 7 条的处置（v56.6.2 收口）
 
@@ -67,10 +67,10 @@ FlowReader 是一款**纯本地、离线优先**的 Android 电子书阅读器�
 v56.6.3 对全项目搜索路径实施整体整改，根因是 FTS5 默认 `unicode61` 分词器将连续汉字整体视为一个 token，致中文检索自索引建立以来即不可用。处置要点如下：
 
 - 新增 `CjkTokenizer`（`:core`）：`fold()` 仅保留字母数字并转小写，再切分重叠二元组；写入与查询共用同一路径并以 FTS5 短语匹配，折叠同时构成结构性转义。原文与 id 列标为 `UNINDEXED`，单字查询由 `isSearchableQuery()` 裁决。
-- 索引生命周期归 `SearchRepository`：完成标记存于 `indexed_books`（最后写入）、schema 版本由 `PRAGMA user_version` 记录（当前 2），维护任务运行于 `@ApplicationScope`，`requestIndexMaintenance()` / `awaitIndexReady()` / `jobMutex` 折叠并发；`indexBook(bookId, force = false)` 统一承接阅读器索引，漫画不索引。
+- 索引生命周期归 `SearchRepository`：完成标记存于 `indexed_books`（最后写入）、schema 版本由 `PRAGMA user_version` 记录（当前 2；v56.8 迁移 FTS4 后升至 3），维护任务运行于 `@ApplicationScope`，`requestIndexMaintenance()` / `awaitIndexReady()` / `jobMutex` 折叠并发；`indexBook(bookId, force = false)` 统一承接阅读器索引，漫画不索引。
 - 同步修复：取消异常误报为搜索失败、备份恢复后旧索引残留、删除书籍未清理索引、`LIKE` 通配符注入、搜索历史分隔符破坏、`indexChapter()` 改用事务内 DELETE 后 INSERT。
 - 搜索界面新增索引进度提示与命中偏移高亮（9 种语言文案齐备）。
-- 测试补齐：新增 `FullTextSearchEngineTest`（`sqlite-jdbc` 对真实 FTS5 执行仓库 SQL 常量）、`SearchRepositoryImplTest`、`SearchViewModelTest`、`HighlightedSnippetTest`、`CjkTokenizerTest`、`SearchHistoryTest`、`SqlLikeTest`、`SearchIndexProgressTest` 共 8 个测试文件；测试广度 85.3%（58/68）→ 91.7%（66/72）；后续性能回归测试补至 97.2%（70/72）。
+- 测试补齐：新增 `FullTextSearchEngineTest`（`sqlite-jdbc` 对真实 FTS 执行仓库 SQL 常量）、`SearchRepositoryImplTest`、`SearchViewModelTest`、`HighlightedSnippetTest`、`CjkTokenizerTest`、`SearchHistoryTest`、`SqlLikeTest`、`SearchIndexProgressTest` 共 8 个测试文件；测试广度 85.3%（58/68）→ 91.7%（66/72）；后续性能回归测试补至 97.2%（70/72），v56.8 新增 `FullTextSearchAndroidSqliteTest` 与 `PagedChapterTransitionTest` 后达 100.0%（72/72）。
 
 ### 流程债
 
@@ -143,7 +143,7 @@ v56.6.3 对全项目搜索路径实施整体整改，根因是 FTS5 默认 `unic
 - [x] **转盘降级**：从底部一级 Tab 移出，改挂书架 overflow，底部导航收敛为 3 项
 - [x] **错误必达用户**：书架导入失败不再被静默丢弃
 - [x] **千章详情页性能**：章节扁平化为 `LazyColumn` items
-- [x] **门禁口径修正 + 测试广度 ≥ 40%**：`coverageSummary` 覆盖 `:core`/`:feature`，当前（v56.7）为 97.2%（70/72）
+- [x] **门禁口径修正 + 测试广度 ≥ 40%**：`coverageSummary` 覆盖 `:core`/`:feature`，当前（v56.8）为 100.0%（72/72）
 - [x] **对比度自动化断言**：阅读色板与品牌配色的 WCAG AA 正文对比度纳入单测
 
 ### v53 — 组件库、状态统一与书籍管理进阶
@@ -189,7 +189,7 @@ v56.6.3 对全项目搜索路径实施整体整改，根因是 FTS5 默认 `unic
 - [x] **性能基线**：`performanceBaseline` 任务输出 debug/release APK 体积并与基线对比（debug 27.5MB / release 10.8MB），CI 汇总到 step summary
 - [x] **本地化扩展**：新增法语/德语/西班牙语/葡萄牙语/俄语完整翻译（169 键，含 v55 新功能），应用内语言选择器同步扩展
 
-### v56.1 — v56.7 补丁线（无新功能规划，按需发布）
+### v56.1 — v56.8 补丁线（无新功能规划，按需发布）
 
 v56.0 之后没有再排新功能，实际发生的都是审计、修复和一次配色扩展。列在这里是因为「规划里没有、但库里有」的版本最容易在文档里失联（v56.5.0 就是这么漏掉 CHANGELOG 的）：
 
@@ -201,6 +201,7 @@ v56.0 之后没有再排新功能，实际发生的都是审计、修复和一�
 - **v56.6.0 / v56.6.1** —— 配色来源扩为 12 套内置配色 + 跟随壁纸 + 自调色，新增调色台；随后修掉非中文语言下会抛异常的 `String.format`、一处组合期回写，并把两份写反了的备份规则注释改正。
 - **v56.6.2** —— 第三方静态审查的 7 项问题全部收口：导入文件名、读取上限、局域网地址、备份服务器超时与路径匹配、release 签名、ContentProvider 权限，以及计划文档中的 key 字面量均已处理。
 - **v56.6.3** —— 搜索功能整体整改：`CjkTokenizer` 折叠流重叠二元组恢复中文全文检索，`indexed_books` 与 `@ApplicationScope` 重建索引生命周期，统一 `SearchRepository` 索引入口，修复取消误报、备份恢复与删除失效、`LIKE` 通配符、搜索历史及 `indexChapter()` 残留 token；新增索引进度与命中高亮，并以 `sqlite-jdbc` 补齐真实 FTS5 引擎测试。
+- **v56.8** —— 修复真机全文搜索（`flowreader_fts.db` 迁移至 FTS4、`SCHEMA_VERSION = 3`、新增 AOSP SQLite 回归测试 `FullTextSearchAndroidSqliteTest`）；PAGED 模式翻至章节末页/首页自动切换相邻章节；新增阅读手势指南（动作名称本地化）与首次启动应用使用指南；测试广度达到 100.0%（72/72）。
 - **v56.7** —— 全局流畅度整改：阅读器滚动与转盘动画移出逐帧组合/状态写入，进度条独立重组，设置流按消费字段去重，封面与阅读背景缓存重复请求；按 issue #9 实现阅读器控制栏 3 秒自动隐藏、滚动/翻页/切章立即隐藏、对话框与拖动暂停计时，并补齐回归测试。
 
 ---

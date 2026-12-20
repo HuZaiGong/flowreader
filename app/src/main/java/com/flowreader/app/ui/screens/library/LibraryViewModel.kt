@@ -59,7 +59,9 @@ data class LibraryUiState(
     val message: LibraryMessage? = null,
     val sortOrder: SortOrder = SortOrder.ADDED_TIME,
     val selectedBookIds: Set<Long> = emptySet(),
-    val viewMode: LibraryViewMode = LibraryViewMode.LIST
+    val viewMode: LibraryViewMode = LibraryViewMode.LIST,
+    /** First-launch usage guide, or reopened on demand from the overflow menu. */
+    val showUsageGuide: Boolean = false
 ) {
     val selectionMode: Boolean get() = selectedBookIds.isNotEmpty()
 }
@@ -75,14 +77,6 @@ class LibraryViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
-    init {
-        viewModelScope.launch {
-            settingsRepository.getLibraryViewMode().collect { mode ->
-                _uiState.update { it.copy(viewMode = mode) }
-            }
-        }
-    }
-
     private val _uiState = MutableStateFlow(LibraryUiState())
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
 
@@ -97,6 +91,26 @@ class LibraryViewModel @Inject constructor(
         loadCategories()
         loadReadingLists()
         loadBooks()
+        viewModelScope.launch {
+            settingsRepository.getLibraryViewMode().collect { mode ->
+                _uiState.update { it.copy(viewMode = mode) }
+            }
+        }
+        viewModelScope.launch {
+            if (!settingsRepository.isOnboardingCompleted().first()) {
+                _uiState.update { it.copy(showUsageGuide = true) }
+            }
+        }
+    }
+
+    fun openUsageGuide() {
+        _uiState.update { it.copy(showUsageGuide = true) }
+    }
+
+    /** Closing the guide (first-run or reopened) records that onboarding is complete. */
+    fun dismissUsageGuide() {
+        _uiState.update { it.copy(showUsageGuide = false) }
+        viewModelScope.launch { settingsRepository.setOnboardingCompleted() }
     }
 
     private fun loadCategories() {

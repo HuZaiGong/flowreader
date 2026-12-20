@@ -376,4 +376,39 @@
     <string name="permission_read_library_description">Allows this app to read your book list and reading progress. Book text and file paths are never exposed.</string>
     <string name="permission_write_library_label">Modify library</string>
     <string name="permission_write_library_description">Allows this app to modify your library. FlowReader refuses all write requests.</string>
+
+    <!-- v56.8: reader gesture guide, app usage guide, localized gesture action labels -->
+    <string name="reader_menu_gesture_guide">Gestures &amp; controls</string>
+    <string name="gesture_guide_title">Reader gesture guide</string>
+    <string name="gesture_guide_intro">These are your current gesture bindings. Change them in Settings → Gesture customization.</string>
+    <string name="gesture_guide_selection">Long-press the text to select a passage, then highlight it, copy it, bookmark it or add a note. Drag the handles to extend the selection.</string>
+    <string name="gesture_guide_progress">Tap the center to show or hide the controls. Drag the bottom progress bar to jump anywhere in the chapter; after release the controls stay briefly before auto-hiding.</string>
+    <string name="gesture_guide_page_mode">In paged mode, tap the sides or swipe to turn pages. Turning past the last page opens the next chapter, and turning back past the first opens the previous one. Switch between scroll and paged modes in Reading settings.</string>
+    <string name="gesture_action_previous_page">Previous page / chapter</string>
+    <string name="gesture_action_next_page">Next page / chapter</string>
+    <string name="gesture_action_toggle_controls">Show / hide controls</string>
+    <string name="gesture_action_show_settings">Open reading settings</string>
+    <string name="gesture_action_show_bookmarks">Open bookmark list</string>
+    <string name="gesture_action_show_toc">Open table of contents</string>
+    <string name="gesture_action_add_bookmark">Add bookmark</string>
+    <string name="gesture_action_none">No action</string>
+    <string name="settings_gesture_guide">Gesture guide</string>
+    <string name="settings_gesture_guide_desc">Review your current gestures and other reader controls</string>
+    <string name="settings_section_help">Help</string>
+    <string name="settings_usage_guide">Usage guide</string>
+    <string name="settings_usage_guide_desc">A tour of importing, reading, search, notes and backup</string>
+    <string name="library_usage_guide">Usage guide</string>
+    <string name="usage_guide_title">Usage guide</string>
+    <string name="usage_guide_import_title">Import books</string>
+    <string name="usage_guide_import_body">Tap the button in the library or Import in the top bar to add EPUB, TXT, PDF, Markdown, FB2, MOBI, JPG/PNG/WebP images or ZIP/CBZ archives. Comic ZIP/CBZ archives import as one comic, while book ZIP archives import every supported book inside; you can also open files with FlowReader from the system Open with menu.</string>
+    <string name="usage_guide_reading_title">Reading and layout</string>
+    <string name="usage_guide_reading_body">Tap a book to start reading; progress is saved automatically. Tap the center while reading to bring up the controls for chapters, bookmarks, reading settings, search and sharing progress. Reading settings adjust font, size, line and paragraph spacing, first-line indent, background theme, page mode (scroll / paged / none), eye-protection reminders and automatic night mode. Long-press text to select it and highlight, copy or annotate a passage.</string>
+    <string name="usage_guide_search_title">Search and notes</string>
+    <string name="usage_guide_search_body">Use the library top bar to open global search and find books by title, author or body text; the search page shows indexing progress and reruns the current query when indexing finishes. Full-text search inside a book only searches the open book. Highlights and notes can be browsed, searched and exported from the reader’s Highlights and notes or the Notes tab.</string>
+    <string name="usage_guide_notes_title">Bookmarks, highlights and reading lists</string>
+    <string name="usage_guide_notes_body">Long-press text while reading to add a highlight or note, or add a bookmark from the controls; both are saved with the book and visible inside the book or on the notes page. In the library you can create categories and reading lists to organize books in reading order, and review reading stats and streaks.</string>
+    <string name="usage_guide_data_title">Backup and local network transfer</string>
+    <string name="usage_guide_data_body">Back up data exports books, progress, bookmarks, annotations, categories and reading lists into one backup file, which Restore data imports on another device; restoring overwrites current data, so back up first. Local network transfer turns the device into a temporary HTTP address (with a random token) on the same Wi-Fi so another device can download the backup; the server stops as soon as the transfer ends or the dialog closes. Import OPDS lets you browse Calibre, COPS, Komga and similar catalogs on your home network and download books to this device.</string>
+    <string name="usage_guide_privacy_title">Offline-first and privacy</string>
+    <string name="usage_guide_privacy_body">FlowReader has no accounts, no analytics and uploads nothing — all books and reading records stay on this device. The only network permission is used for OPDS catalogs and backup transfer on your home local network. Android cloud backup does not include app data; use in-app backup, local network transfer or OPDS to migrate or back up.</string>
 </resources>

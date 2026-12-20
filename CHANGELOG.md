@@ -4,6 +4,30 @@
 
 ---
 
+## [v56.8] - 2026-12-20
+
+> 本版本修复真机上全文搜索完全失效的问题，补齐分页模式章节边界自动切换，新增阅读手势指南与应用使用指南，并同步更新全部文档与测试。
+
+### 修复
+
+- **真机全文搜索失效（根本原因）**：Android 平台自带的 SQLite 未启用 `fts5` 模块，`CREATE VIRTUAL TABLE ... USING fts5` 在设备上以 `no such module: fts5` 失败；此前 JVM 测试之所以通过，仅因 `sqlite-jdbc` 自带 FTS5。现将 `flowreader_fts.db` 迁移至 FTS4（`tokenize=unicode61`、`notindexed=` 列、`content='book_content'` 外部内容表），schema 版本升至 `SCHEMA_VERSION = 3`，版本不符即丢弃并重建索引。
+- **FTS4 查询与触发器适配**：排序改用 `ORDER BY rowid`；单字前缀改为引号内的 `"x*"`（FTS4 不接受引号外的 `"x"*`）；删除/更新触发器改为 `BEFORE DELETE` / `BEFORE UPDATE` 中执行 `DELETE FROM book_content_fts WHERE docid = old.id`，避免外部内容表读取已删除的内容行。`book_id` 仍经 `CAST(? AS INTEGER)` 比较。
+- **新增 AOSP SQLite 回归测试**：`FullTextSearchAndroidSqliteTest` 在 Robolectric 所使用的 Android SQLite 上执行交付的建表与查询 SQL，确保平台缺少虚拟表模块时测试直接失败，而非仅在 `sqlite-jdbc` 上通过。
+- **PAGED 模式翻至章节末页自动切换**：点击末页右侧或滑过末页进入下一章，点击首页左侧或滑过首页回到上一章；首章首页与末章末页不再有无效翻页。翻页判定抽为纯函数 `PagedChapterTransition.kt` 并配单测；边缘哨兵页仅在有相邻章节时存在，页码观察逻辑忽略哨兵页以免与外部位置回滚效果冲突。
+
+### 新增
+
+- **阅读手势指南**：阅读器溢出菜单与“设置 → 阅读偏好”新增手势指南，列出当前手势配置（左/中/右点击、左/右滑动、双击）及选区、进度条与分页模式说明；应用内语言切换下动作名称使用本地化资源，不再使用枚举的中文 `displayName`。指南打开期间暂停控制栏自动隐藏计时。
+- **应用使用指南**：首次启动时展示可滚动的使用指南（导入、阅读、搜索、笔记、数据与隐私），关闭后记录 `onboarding_completed` 标记不再自动弹出；可随时从书架溢出菜单及“设置 → 帮助”重新打开。
+
+### 测试与文档
+
+- 新增 `FullTextSearchAndroidSqliteTest` 与 `PagedChapterTransitionTest`；全量测试文件增至 72 个，测试广度提升至 100.0%（72/72）。
+- 全部 9 种语言补充新增界面文案。
+- 同步更新 `AGENTS.md`、`AGENTS_CN.md`、`CLAUDE.md`、`CLAUDE_CN.md`、`ARCHITECTURE.md`、`README.md`、`README_EN.md` 与 `ROADMAP.md`。
+
+---
+
 ## [v56.7] - 2026-12-20
 
 > 本版本聚焦应用全局流畅度与阅读器控制栏体验。针对高频路径的组合重组、状态写入、设置流广播与重复图片请求进行整改，并按 issue #9 实现阅读器控制栏自动隐藏。

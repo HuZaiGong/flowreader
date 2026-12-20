@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Wifi
@@ -80,6 +81,9 @@ import com.flowreader.app.core.designsystem.token.FlowColorPresets
 import com.flowreader.app.core.designsystem.token.FlowRadius
 import com.flowreader.app.core.designsystem.token.FlowSpacing
 import com.flowreader.app.core.util.ColorSpaces
+import com.flowreader.app.ui.components.UsageGuideDialog
+import com.flowreader.app.ui.screens.reader.components.GestureGuideDialog
+import com.flowreader.app.ui.screens.reader.components.gestureActionLabel
 import com.flowreader.app.ui.screens.settings.ShelfExportFormat
 import com.flowreader.app.domain.model.AppColorPreset
 import com.flowreader.app.domain.model.AppLanguage
@@ -103,6 +107,8 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     var showAboutDialog by remember { mutableStateOf(false) }
     var showReadingGoalDialog by remember { mutableStateOf(false) }
     var showGestureDialog by remember { mutableStateOf(false) }
+    var showGestureGuide by remember { mutableStateOf(false) }
+    var showUsageGuide by remember { mutableStateOf(false) }
     var showShelfExportDialog by remember { mutableStateOf(false) }
     var showLanTransferDialog by remember { mutableStateOf(false) }
     var showColorStudio by remember { mutableStateOf(false) }
@@ -258,6 +264,13 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                     onClick = { showGestureDialog = true }
                 )
 
+                SettingsItem(
+                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                    title = stringResource(R.string.settings_gesture_guide),
+                    subtitle = stringResource(R.string.settings_gesture_guide_desc),
+                    onClick = { showGestureGuide = true }
+                )
+
                 SettingsSwitch(
                     icon = Icons.Default.WbSunny,
                     title = stringResource(R.string.settings_keep_screen_on),
@@ -349,6 +362,15 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 )
             }
 
+            SettingsSection(title = stringResource(R.string.settings_section_help)) {
+                SettingsItem(
+                    icon = Icons.Default.Info,
+                    title = stringResource(R.string.settings_usage_guide),
+                    subtitle = stringResource(R.string.settings_usage_guide_desc),
+                    onClick = { showUsageGuide = true }
+                )
+            }
+
             SettingsSection(title = stringResource(R.string.settings_section_about)) {
                 SettingsItem(
                     icon = Icons.Default.Info,
@@ -380,6 +402,17 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             onGestureChange = { viewModel.updateGestureSettings(it) },
             onDismiss = { showGestureDialog = false }
         )
+    }
+
+    if (showGestureGuide) {
+        GestureGuideDialog(
+            gestureSettings = uiState.readingSettings.gestureSettings,
+            onDismiss = { showGestureGuide = false }
+        )
+    }
+
+    if (showUsageGuide) {
+        UsageGuideDialog(onDismiss = { showUsageGuide = false })
     }
 
     if (showColorStudio) {
@@ -707,11 +740,11 @@ private fun GestureRow(label: String, value: GestureAction, onValueChange: (Gest
         Text(label, style = MaterialTheme.typography.bodyMedium)
         var expanded by remember { mutableStateOf(false) }
         Row {
-            TextButton(onClick = { expanded = true }) { Text(value.displayName) }
+            TextButton(onClick = { expanded = true }) { Text(gestureActionLabel(value)) }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 GestureAction.entries.forEach { action ->
                     DropdownMenuItem(
-                        text = { Text(action.displayName) },
+                        text = { Text(gestureActionLabel(action)) },
                         onClick = {
                             onValueChange(action)
                             expanded = false

@@ -25,7 +25,7 @@ An Android e-book reader. Open it and read. No sign-up, no login, nobody asking 
 
 It doesn't upload your books, doesn't tally your reading habits, doesn't collect crash logs. The app's only network permission is `INTERNET`, and it does exactly two things: reach an OPDS library on your own local network, and move a backup between two of your own devices. The manifest retains maxSdk-capped storage permissions for older Android releases. If you'd rather check than take my word for it, `AndroidManifest.xml` is short enough to read in a minute.
 
-Current version: **v56.7**. The interface speaks 9 languages (Chinese, English, Japanese, Korean, German, Spanish, French, Portuguese, Russian), switchable in-app at any time.
+Current version: **v56.8**. The interface speaks 9 languages (Chinese, English, Japanese, Korean, German, Spanish, French, Portuguese, Russian), switchable in-app at any time.
 
 ## Why build it this way
 
@@ -51,7 +51,7 @@ FB2 and MOBI import read-only, split into chapters on the way in, the same as EP
 
 Import handles single files and batches, and files arriving through the system's "open with" share sheet go through the same pipeline. The shelf sorts by date added, last read, title or author, offers grid and list views, and puts a large "Continue reading" card up top. Author, description, cover and tags are all editable by hand — metadata parsing is never good enough to get every book right.
 
-Two things start earning their keep once the shelf fills up. One is **whole-library full-text search** on SQLite FTS5, which searches inside books rather than only across titles: Chinese text is folded and indexed as overlapping bigrams by `CjkTokenizer`, single-character queries work, and the search screen shows indexing progress and highlights match offsets. The other is **reading lists**: make your own groupings and drop books in.
+Two things start earning their keep once the shelf fills up. One is **whole-library full-text search** on SQLite FTS4 (Android's bundled SQLite ships FTS4 but not FTS5), which searches inside books rather than only across titles: Chinese text is folded and indexed as overlapping bigrams by `CjkTokenizer`, single-character queries work, and the search screen shows indexing progress and highlights match offsets. The other is **reading lists**: make your own groupings and drop books in.
 
 If you run Calibre or Komga at home, you can pull straight from it over **LAN OPDS**. One hard limit here: only loopback, private ranges and `.local`-style names are reachable — public hosts simply are not, and **every redirect is re-validated** so an address that looks internal can't bounce you somewhere external.
 
@@ -61,13 +61,15 @@ If you run Calibre or Komga at home, you can pull straight from it over **LAN OP
 
 Typography: 12–32sp font size, 1.0–2.5× line spacing, paragraph spacing, first-line indent, and `.ttf` / `.otf` font import. Chinese body text wraps at 34 characters per line, a number borrowed straight from typesetting practice — considerably easier on the eye than letting text run the full width of a phone.
 
-**Three page-turn modes**: slide (animated scrolling), true pagination (measured page by page, swipe or tap to turn), and instant jumps with no animation. Three, and all three work.
+**Three page-turn modes**: slide (animated scrolling), true pagination (measured page by page, swipe or tap to turn; turning past the last page or before the first moves to the adjacent chapter), and instant jumps with no animation. Three, and all three work.
 
 **Long-press selects**, snapping to word boundaries, with drag-to-extend and handles at both ends. The floating bar highlights (5 colors), copies, or bookmarks, and the selected range maps exactly onto the chapter source — that mapping is hand-written here, because Compose's own hoisted-selection API is still `internal`.
 
 Comics flip horizontally page by page or scroll as a vertical list. PDF supports zoom, drag-to-flip, and box-selecting a region to annotate (PDF has no text layer, so annotations are rectangles).
 
-Tap zones, double tap, long press, swipes and edge hot-zone width are all configurable — and configuring them actually changes behavior.
+Tap zones, double tap, long press, swipes and edge hot-zone width are all configurable — and configuring them actually changes behavior. The reader overflow menu and Settings include a localized gesture guide showing the current bindings.
+
+First launch shows a scrollable usage guide (import, reading, search, notes, data and privacy) once; it is recorded as completed on dismiss and can be reopened from the shelf overflow menu or Settings → Help.
 
 There's also TTS read-aloud, focus mode, keep-screen-on, scheduled auto night mode (19:00–07:00, re-checked every minute), eye-strain reminders (15/20/30/45/60 minutes), and a draggable progress bar along the bottom.
 
@@ -110,7 +112,7 @@ CI runs six gates in a fixed order, and you can run the same ones locally:
 ```bash
 ./gradlew verifyKotlinStyle      # ktlint (every module except :app) + repo-wide whitespace check
 ./gradlew testDebugUnitTest      # :app / :core / :domain / :feature:reader
-./gradlew coverageSummary        # file-count test breadth ≥ 40% (currently 97.2%, 70/72)
+./gradlew coverageSummary        # file-count test breadth ≥ 40% (currently 100.0%, 72/72)
 ./gradlew assembleDebug
 ./gradlew verifyRoborazziDebug   # screenshot regression
 ./gradlew performanceBaseline    # APK size against baseline/apk-size.properties
@@ -140,7 +142,7 @@ Data flows `Composable → ViewModel → domain repository interface → data re
 
 One naming mismatch to know up front: module namespaces read `com.flowreader.domain` and the like, but source packages are uniformly `com.flowreader.app.*`. New files follow the latter.
 
-Persistence is **three independent stores**: Room (`flowreader_db`, version 7, with **no** `fallbackToDestructiveMigration()` — every schema change needs a hand-written migration); a bare SQLite database outside Room (`flowreader_fts.db`, FTS5 virtual tables backing both in-book and whole-library search — indexed as overlapping bigrams over `CjkTokenizer.fold()`, with schema version in `PRAGMA user_version`, completion markers in `indexed_books`, and maintenance scheduled by `SearchRepository` in `@ApplicationScope`); and DataStore Preferences for every setting.
+Persistence is **three independent stores**: Room (`flowreader_db`, version 7, with **no** `fallbackToDestructiveMigration()` — every schema change needs a hand-written migration); a bare SQLite database outside Room (`flowreader_fts.db`, FTS4 virtual tables — Android's bundled SQLite has no FTS5 module — backing both in-book and whole-library search, indexed as overlapping bigrams over `CjkTokenizer.fold()`, with schema version in `PRAGMA user_version`, completion markers in `indexed_books`, and maintenance scheduled by `SearchRepository` in `@ApplicationScope`); and DataStore Preferences for every setting.
 
 There is exactly one chapter / metadata / cover cache, `util/CacheManager.kt`. It sizes itself to available memory, reacts to system memory pressure, and adapts per-book chapter capacity by hit rate. Don't add a second one.
 
@@ -167,6 +169,7 @@ These are hard constraints, not descriptions of the current implementation:
 
 ## Recent changes
 
+- **v56.8** — fixes full-text search failing on real devices: Android's bundled SQLite is not built with FTS5, so `flowreader_fts.db` moves to FTS4 (`SCHEMA_VERSION = 3`), with triggers and prefix queries adapted and an AOSP-SQLite regression test (`FullTextSearchAndroidSqliteTest`) guarding the platform module. PAGED mode now advances to the next / previous chapter when turned past the last / first page by tap or swipe. Adds a reader gesture guide (with localized action labels) and a first-launch usage guide, reopened from Library overflow and Settings; test breadth is now 72/72 = 100.0%.
 - **v56.7** — a smoothness pass plus issue #9. Reader scrolling no longer reads `scrollState.value` in composition (a `snapshotFlow` observes it instead), the progress slider lives in its own recomposition scope, page/comic fractions come from a `StateFlow`, and position updates are throttled to a 250ms UI tick. The wheel reads rotation in the `graphicsLayer` draw phase, settings flows collapse unchanged projections, and cover/background requests are remembered. The reader controls now show for 3 seconds on entry, hide immediately on scroll/page turn/chapter change, and pause their countdown while dialogs, the overflow menu or a progress-slider drag is open. New tests cover auto-hide, wheel state, settings emission and shell emission.
 - **v56.6.3** — an overhaul of every search path. Chinese full-text search had never worked: FTS5's default tokenizer kept a whole run of Han characters as one token, so prefix queries only matched the start. Text is now folded and indexed as overlapping bigrams by `CjkTokenizer` (`:core`), with queries matched as FTS5 phrases; single-character Chinese queries work, and folding also acts as structural escaping. Index state moved from an in-memory set to an `indexed_books` completion table, maintenance runs in `@ApplicationScope`, and opening a book indexes through `SearchRepository.indexBook()` instead of the reader's own loop. Also fixed: stale index rows after backup restore and book deletion, `LIKE` wildcard injection, `|` corrupting search history, and `CancellationException` being reported as "search failed". Search now shows index progress and highlights match offsets; `FullTextSearchEngineTest` runs the shipped SQL against real FTS5 via `sqlite-jdbc`.
 - **v56.6.2** — a third-party static review raised seven findings; all seven are now closed. The one that mattered: when another app opens a book "with FlowReader", the file name it hands over could contain `../` and escape the app's private directory — far enough to overwrite the database. Three more code defects: an EPUB's structural XML was read with no size limit, the LAN receiver checked the scheme but not who it was talking to (a pasted public link really would be fetched off the internet), and the backup server could be held open by a single connection that connected and said nothing. Each of those four ships a regression suite, verified by reverting the fix and watching the tests fail. The remaining three: release builds now use a real signing key (confirmed on the artifact with `apksigner`, not just in the build file); the exported ContentProvider is now behind a permission you have to grant; and the "plaintext API key" turned out not to be where the review said — a full-history scan found the only committed copy was a value quoted inside a planning document, now redacted.

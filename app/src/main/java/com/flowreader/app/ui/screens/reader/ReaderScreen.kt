@@ -57,6 +57,7 @@ import com.flowreader.app.ui.screens.reader.components.BookmarksDialog
 import com.flowreader.app.ui.screens.reader.components.ReaderBackground
 import com.flowreader.app.ui.screens.reader.components.ChapterListDialog
 import com.flowreader.app.ui.screens.reader.components.ComicReader
+import com.flowreader.app.ui.screens.reader.components.GestureGuideDialog
 import com.flowreader.app.ui.screens.reader.components.PagedReader
 import com.flowreader.app.ui.screens.reader.components.PdfViewer
 import com.flowreader.app.ui.screens.reader.components.ReaderContent
@@ -81,6 +82,7 @@ fun ReaderScreen(
     val defaultBookmarkLabel = stringResource(R.string.reader_bookmark_default)
     var isProgressDragging by remember { mutableStateOf(false) }
     var isProgrammaticScroll by remember { mutableStateOf(false) }
+    var showGestureGuide by remember { mutableStateOf(false) }
 
     // GetContent rather than OpenDocument: no persistable permission is needed because the importer
     // copies the image into filesDir straight away and never touches the content:// uri again.
@@ -262,7 +264,7 @@ fun ReaderScreen(
     }
 
     val controlsVisible = uiState.showControls && uiState.error == null && !uiState.isLoading
-    val controlsAutoHidePaused = isProgressDragging ||
+    val controlsAutoHidePaused = isProgressDragging || showGestureGuide ||
         uiState.showChapterList || uiState.showSearch || uiState.showSettings ||
         uiState.showAnnotations || uiState.showBookmarks || uiState.shareText != null
 
@@ -334,6 +336,14 @@ fun ReaderScreen(
                         fontFamily = fontFamily,
                         annotations = uiState.annotations,
                         currentPosition = uiState.currentPosition,
+                        hasPreviousChapter = uiState.currentChapterIndex > 0,
+                        hasNextChapter = uiState.currentChapterIndex < uiState.chapters.size - 1,
+                        onPreviousChapter = remember(dispatchGesture) {
+                            { dispatchGesture(GestureAction.PREVIOUS_PAGE) }
+                        },
+                        onNextChapter = remember(dispatchGesture) {
+                            { dispatchGesture(GestureAction.NEXT_PAGE) }
+                        },
                         onPageChanged = onPagedChanged,
                         onMiddleTap = remember(viewModel) { { viewModel.toggleControls() } },
                         onDoubleTap = onReaderDoubleTap,
@@ -389,6 +399,7 @@ fun ReaderScreen(
                 onSearchClick = { viewModel.showSearch(true) },
                 onImmersiveClick = { viewModel.toggleImmersiveMode() },
                 onShareClick = { viewModel.shareProgress() },
+                onGestureGuideClick = { showGestureGuide = true },
                 onSettingsClick = { viewModel.showSettings(true) },
                 onProgressCommit = { viewModel.goToProgress(it) },
                 onProgressDraggingChange = { isProgressDragging = it }
@@ -416,6 +427,13 @@ fun ReaderScreen(
                 onSearch = { viewModel.searchInBook() },
                 onResultClick = { viewModel.goToSearchResult(it) },
                 onDismiss = { viewModel.showSearch(false) }
+            )
+        }
+
+        if (showGestureGuide) {
+            GestureGuideDialog(
+                gestureSettings = settings.gestureSettings,
+                onDismiss = { showGestureGuide = false }
             )
         }
 

@@ -11,20 +11,22 @@ import java.sql.Connection
 import java.sql.DriverManager
 
 /**
- * End-to-end tests for the search index, executed against a **real** FTS5 build via sqlite-jdbc.
+ * End-to-end tests for the search index, executed against a **real** FTS4 build via sqlite-jdbc.
  *
- * Robolectric's bundled SQLite has no `fts5` module, which is why [FullTextSearchQueryTest] can only
- * assert the shape of the shipped SQL. Shape assertions cannot catch the bug class that actually
- * broke Chinese search: the schema was valid and the SQL was well-formed, but `unicode61` indexed
- * each run of Han characters as a single token, so 「心流」 could never match inside
- * 「关于心流阅读的故事」. That defect survived a functional bug sweep precisely because no test ever
- * ran a query.
+ * Shape assertions ([FullTextSearchQueryTest]) cannot catch the bug class that actually broke
+ * Chinese search: the schema was valid and the SQL was well-formed, but `unicode61` indexed each run
+ * of Han characters as a single token, so 「心流」 could never match inside 「关于心流阅读的故事」.
+ * That defect survived a functional bug sweep precisely because no test ever ran a query.
  *
  * These tests build the production schema, index text through [CjkTokenizer], and run
  * [FullTextSearch.SEARCH_IN_BOOK_SQL] / [FullTextSearch.SEARCH_ALL_SQL] verbatim. The queries are
  * the same strings the app ships; only the driver differs. Argument binding mirrors
  * `FullTextSearch.search()`, including the `String`-only binding that makes `CAST(? AS INTEGER)`
  * necessary.
+ *
+ * The counterpart [FullTextSearchAndroidSqliteTest] runs the same production schema on the AOSP
+ * SQLite that Android (and Robolectric) actually ships, which is the engine without FTS5 — the
+ * mismatch that made every on-device search fail while this file stayed green.
  */
 class FullTextSearchEngineTest {
 
@@ -109,7 +111,7 @@ class FullTextSearchEngineTest {
     }
 
     /**
-     * Bigrams are matched as an FTS5 *phrase*, so they must appear consecutively and in order.
+     * Bigrams are matched as an FTS *phrase*, so they must appear consecutively and in order.
      * Without that constraint, any permutation of a query's characters would match — the classic
      * bigram false-positive problem.
      */
@@ -269,7 +271,7 @@ class FullTextSearchEngineTest {
         assertEquals(1, searchInBook(BOOK_B, "另一本书").size)
     }
 
-    /** `deleteAllContent()`'s bare DELETE — the AFTER DELETE trigger is what keeps this in sync. */
+    /** `deleteAllContent()`'s bare DELETE — the BEFORE DELETE trigger is what keeps this in sync. */
     @Test
     fun clearingEveryChapterEmptiesTheIndex() {
         execute("DELETE FROM book_content")
@@ -369,9 +371,9 @@ class FullTextSearchEngineTest {
     }
 
     /**
-     * Asks FTS5 to verify that the index agrees with its content table. An external-content table
-     * cannot detect the mismatch on its own — it simply returns wrong results or raises
-     * `SQLITE_CORRUPT_VTAB` on a later, unrelated query — so mutation tests assert this directly.
+     * Asks FTS4 to verify that the index agrees with its content table. An external-content table
+     * cannot detect the mismatch on its own — it simply returns wrong results, or a later,
+     * unrelated query raises `SQLITE_CORRUPT_VTAB` — so mutation tests assert this directly.
      */
     private fun assertIndexIntegrity() {
         execute("INSERT INTO book_content_fts(book_content_fts) VALUES('integrity-check')")
@@ -466,15 +468,15 @@ class FullTextSearchEngineTest {
         connection.createStatement().use { it.execute(sql) }
     }
 
-    /** Guards the premise of this whole file: the driver really does have fts5 compiled in. */
+    /** Guards the premise of this whole file: the sqlite-jdbc driver has FTS4 compiled in. */
     @Test
-    fun sqliteDriverProvidesFts5() {
+    fun sqliteDriverProvidesFts4() {
         connection.createStatement().use { st ->
             st.executeQuery("SELECT sqlite_version()").use {
                 it.next()
                 assertNotNull(it.getString(1))
             }
         }
-        execute("CREATE VIRTUAL TABLE fts5_probe USING fts5(x)")
+        execute("CREATE VIRTUAL TABLE fts4_probe USING fts4(x)")
     }
 }

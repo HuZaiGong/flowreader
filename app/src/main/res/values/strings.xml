@@ -382,4 +382,39 @@
     <string name="permission_read_library_description">允许该应用读取你的书籍列表与阅读进度（不含书籍正文与文件路径）。</string>
     <string name="permission_write_library_label">修改书库</string>
     <string name="permission_write_library_description">允许该应用修改你的书库。本应用一律拒绝写入请求。</string>
+
+    <!-- v56.8: reader gesture guide, app usage guide, localized gesture action labels -->
+    <string name="reader_menu_gesture_guide">手势与操作指南</string>
+    <string name="gesture_guide_title">阅读手势指南</string>
+    <string name="gesture_guide_intro">以下为当前生效的手势绑定，可在「设置 → 手势自定义」中调整。</string>
+    <string name="gesture_guide_selection">长按正文：选择文字后高亮、复制、加书签或写批注；拖动选区两端的把手可扩展范围。</string>
+    <string name="gesture_guide_progress">点击屏幕中间显示或隐藏控制栏；拖动底部进度条可跳转到章节内的任意位置，松手后控制栏会保留片刻再自动收起。</string>
+    <string name="gesture_guide_page_mode">翻页模式下，点击两侧或滑动可在页间翻转；翻过本章最后一页会进入下一章，翻回第一页之前会回到上一章。阅读设置中可切换滚动或翻页模式。</string>
+    <string name="gesture_action_previous_page">上一页 / 上一章</string>
+    <string name="gesture_action_next_page">下一页 / 下一章</string>
+    <string name="gesture_action_toggle_controls">显示/隐藏控制栏</string>
+    <string name="gesture_action_show_settings">打开阅读设置</string>
+    <string name="gesture_action_show_bookmarks">打开书签列表</string>
+    <string name="gesture_action_show_toc">打开目录</string>
+    <string name="gesture_action_add_bookmark">添加书签</string>
+    <string name="gesture_action_none">无操作</string>
+    <string name="settings_gesture_guide">手势指南</string>
+    <string name="settings_gesture_guide_desc">查看当前阅读手势与非手势操作说明</string>
+    <string name="settings_section_help">帮助</string>
+    <string name="settings_usage_guide">使用指南</string>
+    <string name="settings_usage_guide_desc">导入、阅读、搜索、笔记与备份的完整说明</string>
+    <string name="library_usage_guide">使用指南</string>
+    <string name="usage_guide_title">使用指南</string>
+    <string name="usage_guide_import_title">导入书籍</string>
+    <string name="usage_guide_import_body">在书库点击右下角按钮或顶栏「导入」，可选择 EPUB、TXT、PDF、Markdown、FB2、MOBI、JPG/PNG/WebP 图片或 ZIP/CBZ 压缩包。漫画 ZIP/CBZ 会作为一本漫画导入，普通书籍 ZIP 会批量导入其中的书籍；也可通过系统「打开方式」将文件交给心流阅读。</string>
+    <string name="usage_guide_reading_title">阅读与排版</string>
+    <string name="usage_guide_reading_body">点击书籍即可阅读，进度自动保存。阅读时点击屏幕中间呼出控制栏，可打开目录、书签、阅读设置、全文搜索与分享进度。阅读设置里可调整字体、字号、行距、段距、首行缩进、背景主题、翻页模式（滚动 / 翻页 / 无动画）、护眼提醒与自动夜间模式；长按正文可选择文字并高亮、复制或写批注。</string>
+    <string name="usage_guide_search_title">搜索与笔记</string>
+    <string name="usage_guide_search_body">书库顶栏可进入全局搜索，按书名、作者或正文查找书籍；搜索页会显示索引进度，完成后自动刷新当前结果。阅读器内的「全文搜索」只查当前书籍。高亮与批注可在阅读器的「高亮与笔记」或底部「笔记」页集中查看、搜索与导出。</string>
+    <string name="usage_guide_notes_title">书签、标注与阅读列表</string>
+    <string name="usage_guide_notes_body">阅读时长按文字可添加高亮或批注，也可在控制栏中添加书签；书签和标注会随书籍保存并可在书内或笔记页查看。书库中可创建分类与阅读列表，按阅读顺序整理书籍，并查看阅读统计与连续阅读天数。</string>
+    <string name="usage_guide_data_title">备份与局域网传输</string>
+    <string name="usage_guide_data_body">「备份数据」可将书籍、阅读进度、书签、标注、分类和阅读列表导出为一个备份文件，在另一台设备用「恢复数据」导入；导入会覆盖当前数据，请先做好备份。「局域网传输」可在同一 Wi-Fi 下把设备变为临时 HTTP 地址（带随机令牌），由另一台设备下载备份，传输结束或关闭对话框后服务立即停止。也可从「导入 OPDS」浏览家庭局域网中的 Calibre、COPS、Komga 等书库并下载到本机。</string>
+    <string name="usage_guide_privacy_title">离线优先与隐私</string>
+    <string name="usage_guide_privacy_body">心流阅读不设账号、不做统计、不上传任何数据，所有书籍与阅读记录只保存在本机。应用唯一的网络权限仅用于家庭局域网内的 OPDS 书库与局域网备份传输。系统云备份不会传输应用数据；如需迁移或备份，请使用应用内的备份、局域网传输或 OPDS。</string>
 </resources>

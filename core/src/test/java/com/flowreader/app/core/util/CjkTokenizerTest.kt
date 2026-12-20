@@ -9,7 +9,8 @@ import org.junit.Test
 /**
  * Unit tests for the search segmentation. These pin the *shape* of the emitted streams; the
  * end-to-end proof that these expressions actually match in SQLite lives in
- * `app/src/test/.../FullTextSearchEngineTest.kt`, which runs them against a real FTS5 table.
+ * `app/src/test/.../FullTextSearchEngineTest.kt` (sqlite-jdbc) and
+ * `app/src/test/.../FullTextSearchAndroidSqliteTest.kt` (the AOSP SQLite Android ships).
  */
 class CjkTokenizerTest {
 
@@ -25,7 +26,7 @@ class CjkTokenizerTest {
         assertEquals("flowreader", CjkTokenizer.fold("FlowReader"))
     }
 
-    /** Structural escaping: nothing an FTS5 operator is made of can survive folding. */
+    /** Structural escaping: nothing an FTS operator is made of can survive folding. */
     @Test
     fun foldStripsEveryFtsOperatorCharacter() {
         assertEquals("abc", CjkTokenizer.fold("\"a^b*c\""))
@@ -80,8 +81,9 @@ class CjkTokenizerTest {
     /** A lone code point has no bigram, so it must be matched as a prefix instead. */
     @Test
     fun matchExpressionUsesPrefixFormForASingleCodePoint() {
-        assertEquals("\"心\"*", CjkTokenizer.matchExpression("心"))
-        assertEquals("\"a\"*", CjkTokenizer.matchExpression("A"))
+        // The `*` sits inside the quotes: FTS4 has no trailing-`*` phrase form.
+        assertEquals("\"心*\"", CjkTokenizer.matchExpression("心"))
+        assertEquals("\"a*\"", CjkTokenizer.matchExpression("A"))
     }
 
     @Test

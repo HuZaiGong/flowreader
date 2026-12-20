@@ -376,4 +376,39 @@
     <string name="permission_read_library_description">このアプリが書籍リストと読書進捗を読み取ることを許可します（本文とファイルパスは含みません）。</string>
     <string name="permission_write_library_label">ライブラリの変更</string>
     <string name="permission_write_library_description">このアプリがライブラリを変更することを許可します。書き込み要求は常に拒否されます。</string>
+
+    <!-- v56.8: reader gesture guide, app usage guide, localized gesture action labels -->
+    <string name="reader_menu_gesture_guide">ジェスチャーガイド</string>
+    <string name="gesture_guide_title">リーダーのジェスチャーガイド</string>
+    <string name="gesture_guide_intro">現在有効なジェスチャー設定です。「設定 → ジェスチャー設定」で変更できます。</string>
+    <string name="gesture_guide_selection">本文を長押しすると範囲を選択でき、ハイライト・コピー・しおり追加・メモ記入ができます。選択範囲のハンドルをドラッグすると範囲を広げられます。</string>
+    <string name="gesture_guide_progress">画面中央をタップしてコントロールバーを表示・非表示にします。下部の進捗バーをドラッグすると章内の好きな位置へ移動できます。指を離すとコントロールバーはしばらく表示されてから自動で隠れます。</string>
+    <string name="gesture_guide_page_mode">ページ送りモードでは、左右のタップやスワイプでページをめくれます。章の最後のページを越えると次の章へ進み、最初のページより前へ戻ると前の章へ戻ります。スクロール／ページ送りモードは読書設定で切り替えられます。</string>
+    <string name="gesture_action_previous_page">前のページ / 前の章</string>
+    <string name="gesture_action_next_page">次のページ / 次の章</string>
+    <string name="gesture_action_toggle_controls">コントロールバーの表示切替</string>
+    <string name="gesture_action_show_settings">読書設定を開く</string>
+    <string name="gesture_action_show_bookmarks">しおり一覧を開く</string>
+    <string name="gesture_action_show_toc">目次を開く</string>
+    <string name="gesture_action_add_bookmark">しおりを追加</string>
+    <string name="gesture_action_none">操作なし</string>
+    <string name="settings_gesture_guide">ジェスチャーガイド</string>
+    <string name="settings_gesture_guide_desc">現在のジェスチャーとその他の操作を確認</string>
+    <string name="settings_section_help">ヘルプ</string>
+    <string name="settings_usage_guide">使い方ガイド</string>
+    <string name="settings_usage_guide_desc">取り込み、読書、検索、メモ、バックアップの説明</string>
+    <string name="library_usage_guide">使い方ガイド</string>
+    <string name="usage_guide_title">使い方ガイド</string>
+    <string name="usage_guide_import_title">書籍を取り込む</string>
+    <string name="usage_guide_import_body">書庫のボタンまたは上部バーの「取り込み」から、EPUB、TXT、PDF、Markdown、FB2、MOBI、JPG/PNG/WebP 画像、ZIP/CBZ を追加できます。漫画の ZIP/CBZ は 1 冊の漫画として、書籍の ZIP は中の対応書籍をまとめて取り込みます。システムの「アプリで開く」からフローリーダーに渡すこともできます。</string>
+    <string name="usage_guide_reading_title">読書とレイアウト</string>
+    <string name="usage_guide_reading_body">書籍をタップすると読書を開始し、進捗は自動で保存されます。読書中に画面中央をタップするとコントロールバーが現れ、目次、しおり、読書設定、全文検索、進捗の共有を開けます。読書設定ではフォント、文字サイズ、行間、段落間隔、一字下げ、背景テーマ、ページ送りモード（スクロール／ページ送り／なし）、目を休めるリマインダー、自動ナイトモードを調整できます。本文を長押しすると文字を選択し、ハイライト・コピー・メモ記入ができます。</string>
+    <string name="usage_guide_search_title">検索とメモ</string>
+    <string name="usage_guide_search_body">書庫の上部バーから全体検索を開き、書名、著者、本文で書籍を探せます。検索画面にはインデックス作成の進捗が表示され、完了すると現在の結果が自動で更新されます。リーダー内の「全文検索」は開いている書籍のみを検索します。ハイライトとメモはリーダーの「ハイライトとメモ」または下部の「メモ」タブで一覧表示、検索、書き出しができます。</string>
+    <string name="usage_guide_notes_title">しおり、ハイライト、読書リスト</string>
+    <string name="usage_guide_notes_body">読書中に本文を長押ししてハイライトやメモを追加したり、コントロールバーからしおりを追加したりできます。いずれも書籍とともに保存され、書籍内またはメモ画面で確認できます。書庫ではカテゴリや読書リストを作成して読む順に整理でき、読書統計や連続読書日数を確認できます。</string>
+    <string name="usage_guide_data_title">バックアップとローカルネットワーク転送</string>
+    <string name="usage_guide_data_body">「バックアップ」は書籍、進捗、しおり、メモ、カテゴリ、読書リストを 1 つのファイルに書き出し、別の端末で「復元」から取り込めます。復元は現在のデータを上書きするため、先にバックアップを取ってください。「ローカルネットワーク転送」は同じ Wi-Fi 内で端末を一時的な HTTP アドレス（ランダムなトークン付き）にし、別の端末がバックアップをダウンロードできるようにします。転送終了またはダイアログを閉じるとサーバーは即座に停止します。「OPDS から取り込む」では自宅ネットワークの Calibre、COPS、Komga などの書庫を閲覧し、端末にダウンロードできます。</string>
+    <string name="usage_guide_privacy_title">オフラインファーストとプライバシー</string>
+    <string name="usage_guide_privacy_body">フローリーダーにはアカウントも解析もなく、データを一切アップロードしません。すべての書籍と読書記録はこの端末内のみに保存されます。唯一のネットワーク権限は家庭内ローカルネットワークの OPDS 書庫とバックアップ転送にのみ使われます。Android のクラウドバックアップはアプリデータを含みません。移行やバックアップにはアプリ内のバックアップ、ローカルネットワーク転送、OPDS をご利用ください。</string>
 </resources>

@@ -376,4 +376,39 @@
     <string name="permission_read_library_description">이 앱이 도서 목록과 읽기 진행률을 읽도록 허용합니다. 본문과 파일 경로는 제공되지 않습니다.</string>
     <string name="permission_write_library_label">서재 수정</string>
     <string name="permission_write_library_description">이 앱이 서재를 수정하도록 허용합니다. 쓰기 요청은 항상 거부됩니다.</string>
+
+    <!-- v56.8: reader gesture guide, app usage guide, localized gesture action labels -->
+    <string name="reader_menu_gesture_guide">제스처 안내</string>
+    <string name="gesture_guide_title">읽기 제스처 안내</string>
+    <string name="gesture_guide_intro">현재 적용된 제스처 설정입니다. \'설정 → 제스처 설정\'에서 변경할 수 있습니다.</string>
+    <string name="gesture_guide_selection">본문을 길게 누르면 선택할 수 있으며, 강조, 복사, 책갈피 추가, 메모 작성을 할 수 있습니다. 선택 영역의 핸들을 끌어 범위를 늘릴 수 있습니다.</string>
+    <string name="gesture_guide_progress">화면 가운데를 탭해 컨트롤 바를 표시하거나 숨깁니다. 하단 진행 표시줄을 끌어 장 안의 원하는 위치로 이동할 수 있으며, 손을 떼면 컨트롤 바가 잠시 유지된 뒤 자동으로 숨겨집니다.</string>
+    <string name="gesture_guide_page_mode">페이지 모드에서는 양쪽을 탭하거나 스와이프해 페이지를 넘깁니다. 장의 마지막 페이지를 넘기면 다음 장으로, 첫 페이지보다 이전으로 돌아가면 이전 장으로 이동합니다. 스크롤/페이지 모드는 읽기 설정에서 전환할 수 있습니다.</string>
+    <string name="gesture_action_previous_page">이전 페이지 / 이전 장</string>
+    <string name="gesture_action_next_page">다음 페이지 / 다음 장</string>
+    <string name="gesture_action_toggle_controls">컨트롤 바 표시/숨김</string>
+    <string name="gesture_action_show_settings">읽기 설정 열기</string>
+    <string name="gesture_action_show_bookmarks">책갈피 목록 열기</string>
+    <string name="gesture_action_show_toc">목차 열기</string>
+    <string name="gesture_action_add_bookmark">책갈피 추가</string>
+    <string name="gesture_action_none">동작 없음</string>
+    <string name="settings_gesture_guide">제스처 안내</string>
+    <string name="settings_gesture_guide_desc">현재 제스처와 기타 리더 조작 방법 보기</string>
+    <string name="settings_section_help">도움말</string>
+    <string name="settings_usage_guide">사용 가이드</string>
+    <string name="settings_usage_guide_desc">가져오기, 읽기, 검색, 메모, 백업 안내</string>
+    <string name="library_usage_guide">사용 가이드</string>
+    <string name="usage_guide_title">사용 가이드</string>
+    <string name="usage_guide_import_title">책 가져오기</string>
+    <string name="usage_guide_import_body">서재의 버튼이나 상단 바의 \'가져오기\'를 눌러 EPUB, TXT, PDF, Markdown, FB2, MOBI, JPG/PNG/WebP 이미지, ZIP/CBZ 압축 파일을 추가합니다. 만화 ZIP/CBZ는 한 권의 만화로, 일반 책 ZIP은 안의 지원되는 책을 한꺼번에 가져옵니다. 시스템의 \'연결 프로그램\'에서 FlowReader로 열 수도 있습니다.</string>
+    <string name="usage_guide_reading_title">읽기와 레이아웃</string>
+    <string name="usage_guide_reading_body">책을 탭하면 읽기를 시작하며 진도는 자동으로 저장됩니다. 읽는 중 화면 가운데를 탭하면 컨트롤 바가 나타나 목차, 책갈피, 읽기 설정, 전체 검색, 진도 공유를 열 수 있습니다. 읽기 설정에서 글꼴, 글자 크기, 줄/문단 간격, 첫 줄 들여쓰기, 배경 테마, 페이지 모드(스크롤/페이지/없음), 눈 보호 알림, 자동 야간 모드를 조정합니다. 본문을 길게 누르면 선택해 강조, 복사, 메모 작성이 가능합니다.</string>
+    <string name="usage_guide_search_title">검색과 메모</string>
+    <string name="usage_guide_search_body">서재 상단 바에서 전체 검색을 열어 제목, 저자, 본문으로 책을 찾을 수 있습니다. 검색 화면에 색인 진행 상황이 표시되며 완료되면 현재 결과를 자동으로 다시 실행합니다. 리더의 \'전체 검색\'은 열려 있는 책만 검색합니다. 강조와 메모는 리더의 \'강조와 메모\' 또는 하단 \'메모\' 탭에서 모아 보고, 검색하고, 내보낼 수 있습니다.</string>
+    <string name="usage_guide_notes_title">책갈피, 강조, 읽기 목록</string>
+    <string name="usage_guide_notes_body">읽는 중 본문을 길게 눌러 강조나 메모를 추가하거나 컨트롤 바에서 책갈피를 추가할 수 있으며, 모두 책과 함께 저장되어 책 안이나 메모 화면에서 볼 수 있습니다. 서재에서는 카테고리와 읽기 목록을 만들어 읽는 순서대로 정리하고 읽기 통계와 연속 읽기 일수를 확인할 수 있습니다.</string>
+    <string name="usage_guide_data_title">백업 및 로컬 네트워크 전송</string>
+    <string name="usage_guide_data_body">\'백업\'은 책, 진도, 책갈피, 메모, 카테고리, 읽기 목록을 하나의 백업 파일로 내보내며 다른 기기에서 \'복원\'으로 가져옵니다. 복원은 현재 데이터를 덮어쓰므로 먼저 백업하세요. \'로컬 네트워크 전송\'은 같은 Wi-Fi에서 기기를 임시 HTTP 주소(무작위 토큰 포함)로 만들어 다른 기기가 백업을 다운로드하게 하며, 전송이 끝나거나 대화상자를 닫으면 서버가 즉시 중지됩니다. \'OPDS에서 가져오기\'로 집 네트워크의 Calibre, COPS, Komga 같은 서재를 둘러보고 기기로 다운로드할 수 있습니다.</string>
+    <string name="usage_guide_privacy_title">오프라인 우선과 개인정보</string>
+    <string name="usage_guide_privacy_body">FlowReader에는 계정도 분석도 없으며 어떤 데이터도 업로드하지 않습니다. 모든 책과 읽기 기록은 이 기기에만 저장됩니다. 유일한 네트워크 권한은 홈 로컬 네트워크의 OPDS 서재와 백업 전송에만 사용됩니다. Android 클라우드 백업에는 앱 데이터가 포함되지 않으며, 이전이나 백업에는 앱 내 백업, 로컬 네트워크 전송, OPDS를 이용하세요.</string>
 </resources>

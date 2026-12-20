@@ -366,4 +366,39 @@
     <string name="permission_read_library_description">Erlaubt dieser App, deine Buchliste und deinen Lesefortschritt zu lesen. Buchtext und Dateipfade werden nie weitergegeben.</string>
     <string name="permission_write_library_label">Bibliothek ändern</string>
     <string name="permission_write_library_description">Erlaubt dieser App, deine Bibliothek zu ändern. FlowReader lehnt alle Schreibzugriffe ab.</string>
+
+    <!-- v56.8: reader gesture guide, app usage guide, localized gesture action labels -->
+    <string name="reader_menu_gesture_guide">Gesten &amp; Bedienung</string>
+    <string name="gesture_guide_title">Gesten-Guide im Reader</string>
+    <string name="gesture_guide_intro">Dies sind Ihre aktuellen Gestenzuordnungen. Ändern Sie sie unter Einstellungen → Gesten anpassen.</string>
+    <string name="gesture_guide_selection">Text lange drücken, um eine Passage auszuwählen; danach markieren, kopieren, als Lesezeichen speichern oder notieren. Ziehen Sie die Griffe, um die Auswahl zu erweitern.</string>
+    <string name="gesture_guide_progress">Tippen Sie in die Mitte, um die Steuerleiste ein- oder auszublenden. Ziehen Sie den Fortschrittsbalken unten, um an eine beliebige Stelle im Kapitel zu springen; nach dem Loslassen bleibt die Leiste kurz sichtbar und blendet sich dann automatisch aus.</string>
+    <string name="gesture_guide_page_mode">Im Seitenmodus blättern Sie durch Tippen an den Rand oder Wischen. Über die letzte Seite eines Kapitels hinaus gelangen Sie zum nächsten Kapitel, vor die erste zurück zum vorherigen. Scroll- und Seitenmodus wechseln Sie in den Leseeinstellungen.</string>
+    <string name="gesture_action_previous_page">Vorherige Seite / vorheriges Kapitel</string>
+    <string name="gesture_action_next_page">Nächste Seite / nächstes Kapitel</string>
+    <string name="gesture_action_toggle_controls">Steuerleiste ein-/ausblenden</string>
+    <string name="gesture_action_show_settings">Leseeinstellungen öffnen</string>
+    <string name="gesture_action_show_bookmarks">Lesezeichenliste öffnen</string>
+    <string name="gesture_action_show_toc">Inhaltsverzeichnis öffnen</string>
+    <string name="gesture_action_add_bookmark">Lesezeichen hinzufügen</string>
+    <string name="gesture_action_none">Keine Aktion</string>
+    <string name="settings_gesture_guide">Gesten-Guide</string>
+    <string name="settings_gesture_guide_desc">Aktuelle Gesten und weitere Bedienung ansehen</string>
+    <string name="settings_section_help">Hilfe</string>
+    <string name="settings_usage_guide">Bedienungsanleitung</string>
+    <string name="settings_usage_guide_desc">Einführung in Import, Lesen, Suche, Notizen und Sicherung</string>
+    <string name="library_usage_guide">Bedienungsanleitung</string>
+    <string name="usage_guide_title">Bedienungsanleitung</string>
+    <string name="usage_guide_import_title">Bücher importieren</string>
+    <string name="usage_guide_import_body">Tippen Sie in der Bibliothek auf die Schaltfläche oder oben auf Importieren, um EPUB, TXT, PDF, Markdown, FB2, MOBI, JPG/PNG/WebP-Bilder oder ZIP/CBZ-Archive hinzuzufügen. Comic-ZIP/CBZ werden als ein Comic importiert, Buch-ZIPs importieren alle enthaltenen unterstützten Bücher; Sie können Dateien auch über Öffnen mit an FlowReader übergeben.</string>
+    <string name="usage_guide_reading_title">Lesen und Layout</string>
+    <string name="usage_guide_reading_body">Tippen Sie auf ein Buch, um zu lesen; der Fortschritt wird automatisch gespeichert. Tippen Sie beim Lesen in die Mitte, um die Steuerleiste für Inhaltsverzeichnis, Lesezeichen, Leseeinstellungen, Suche und Teilen des Fortschritts zu öffnen. In den Leseeinstellungen passen Sie Schriftart, Größe, Zeilen- und Absatzabstand, Erstzeileneinzug, Hintergrundthema, Seitenmodus (Scrollen / Seiten / Keine), Augenpausen-Erinnerung und automatischen Nachtmodus an. Text lange drücken, um Passagen auszuwählen und zu markieren, zu kopieren oder zu kommentieren.</string>
+    <string name="usage_guide_search_title">Suche und Notizen</string>
+    <string name="usage_guide_search_body">Öffnen Sie über die obere Leiste der Bibliothek die globale Suche, um Bücher nach Titel, Autor oder Text zu finden; die Suchseite zeigt den Indexierungsfortschritt und führt die aktuelle Abfrage danach automatisch erneut aus. Die Volltextsuche im Reader durchsucht nur das geöffnete Buch. Markierungen und Notizen lassen sich im Reader unter Markierungen und Notizen oder im Tab Notizen ansehen, durchsuchen und exportieren.</string>
+    <string name="usage_guide_notes_title">Lesezeichen, Markierungen und Leselisten</string>
+    <string name="usage_guide_notes_body">Halten Sie beim Lesen Text gedrückt, um eine Markierung oder Notiz hinzuzufügen, oder setzen Sie über die Steuerleiste ein Lesezeichen; beides wird mit dem Buch gespeichert und ist im Buch oder auf der Notizseite sichtbar. In der Bibliothek erstellen Sie Kategorien und Leselisten, ordnen Bücher in Lesereihenfolge und sehen Lesestatistiken sowie Serien.</string>
+    <string name="usage_guide_data_title">Sicherung und Übertragung im lokalen Netzwerk</string>
+    <string name="usage_guide_data_body">Daten sichern exportiert Bücher, Fortschritt, Lesezeichen, Markierungen, Kategorien und Leselisten in eine Sicherungsdatei, die Daten wiederherstellen auf einem anderen Gerät importiert; Wiederherstellen überschreibt die aktuellen Daten, sichern Sie daher zuerst. Übertragung im lokalen Netzwerk macht das Gerät im selben WLAN zu einer temporären HTTP-Adresse (mit Zufallstoken), von der ein anderes Gerät die Sicherung herunterladen kann; der Server stoppt sofort, wenn die Übertragung endet oder der Dialog geschlossen wird. Über OPDS importieren durchsuchen Sie Calibre-, COPS-, Komga- und ähnliche Kataloge im Heimnetz und laden Bücher auf dieses Gerät.</string>
+    <string name="usage_guide_privacy_title">Offline-First und Datenschutz</string>
+    <string name="usage_guide_privacy_body">FlowReader hat keine Konten, keine Analyse und lädt nichts hoch – alle Bücher und Lesedaten bleiben auf diesem Gerät. Die einzige Netzwerkberechtigung dient nur OPDS-Katalogen und der Sicherungsübertragung im Heimnetzwerk. Die Android-Cloudsicherung enthält keine App-Daten; nutzen Sie für Umzug oder Sicherung die App-eigene Sicherung, die Übertragung im lokalen Netzwerk oder OPDS.</string>
 </resources>

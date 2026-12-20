@@ -18,8 +18,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +59,13 @@ import kotlin.math.roundToInt
 /**
  * The `PAGED` page-turn mode: the chapter is measured with the live reader styles and split
  * into horizontal pages, then swiped left/right. Tap zones flip a single page instead of the
- * whole chapter; swipes still change chapters; progress folds the page fraction in.
+ * whole chapter; progress folds the page fraction in.
+ *
+ * Turning past the last page (tap or swipe) loads the next chapter, and turning back past the
+ * first loads the previous one — see [pagedForwardTurn] / [pagedBackwardTurn]. Swipes are allowed
+ * to travel into a sentinel page just before the first and just after the last page; settling on
+ * one is what requests the adjacent chapter. The sentinel only exists when an adjacent chapter
+ * exists, so the last chapter of a book simply stops at its last page.
  *
  * Pages are rebuilt when the chapter, the styles or the available size change; the pager
  * state is scoped per chapter (`key(chapterIndex)`) so chapter jumps land on the remembered
@@ -72,6 +80,10 @@ fun PagedReader(
     fontFamily: FontFamily,
     annotations: List<Annotation>,
     currentPosition: Int,
+    hasPreviousChapter: Boolean,
+    hasNextChapter: Boolean,
+    onPreviousChapter: () -> Unit,
+    onNextChapter: () -> Unit,
     onPageChanged: (Int, Float) -> Unit,
     onMiddleTap: () -> Unit,
     onDoubleTap: () -> Unit,
@@ -90,6 +102,8 @@ fun PagedReader(
     val latestOnDoubleTap = rememberUpdatedState(onDoubleTap)
     val latestOnHorizontalDrag = rememberUpdatedState(onHorizontalDrag)
     val latestOnPageChanged = rememberUpdatedState(onPageChanged)
+    val latestOnPreviousChapter = rememberUpdatedState(onPreviousChapter)
+    val latestOnNextChapter = rememberUpdatedState(onNextChapter)
 
     BoxWithConstraints(
         modifier = modifier
@@ -182,11 +196,20 @@ fun PagedReader(
         }
 
         key(chapterIndex) {
-            val initialPage = currentPosition.coerceIn(0, pages.size - 1)
-            val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { pages.size })
+            // A sentinel page on each side turns "swiped past the chapter edge" into a pager state
+            // change we can observe. Each sentinel is present only when there is a chapter beyond it,
+            // so the outer end of the book has no dead swipe area.
+            val startOffset = if (hasPreviousChapter) 1 else 0
+            val pageCount = pages.size + startOffset + if (hasNextChapter) 1 else 0
+            val nextSentinel = startOffset + pages.size
+            val initialPage = startOffset + currentPosition.coerceIn(0, pages.size - 1)
+            val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { pageCount })
+            // Guards the transition while the next chapter's content is loading: the sentinel stays
+            // settled until the chapter changes and the whole pager is rebuilt.
+            var boundaryRequested by remember { mutableStateOf(false) }
 
-            LaunchedEffect(currentPosition, pages.size) {
-                val target = currentPosition.coerceIn(0, pages.size - 1)
+            LaunchedEffect(currentPosition, pages.size, startOffset) {
+                val target = startOffset + currentPosition.coerceIn(0, pages.size - 1)
                 if (pagerState.currentPage != target) {
                     if (settings.pageMode == PageMode.SLIDE) {
                         pagerState.animateScrollToPage(target)
@@ -196,13 +219,52 @@ fun PagedReader(
                 }
             }
 
-            LaunchedEffect(pagerState, pages.size) {
+            LaunchedEffect(pagerState, pages.size, startOffset) {
                 snapshotFlow { pagerState.currentPage }
                     .distinctUntilChanged()
                     .collect { page ->
-                        val fraction = if (pages.size > 1) page.toFloat() / (pages.size - 1) else 0f
-                        latestOnPageChanged.value(page, fraction)
+                        // Ignore the edge sentinels: reporting the chapter's last page while the
+                        // pager sits on the next-chapter sentinel would update currentPosition and
+                        // launch the scroll-back effect below, yanking the pager off the sentinel
+                        // before it can settle and request the adjacent chapter.
+                        val contentPage = page - startOffset
+                        if (contentPage !in pages.indices) return@collect
+                        val fraction = if (pages.size > 1) contentPage.toFloat() / (pages.size - 1) else 0f
+                        latestOnPageChanged.value(contentPage, fraction)
                     }
+            }
+
+            LaunchedEffect(pagerState, pages.size, startOffset) {
+                snapshotFlow { pagerState.settledPage }
+                    .distinctUntilChanged()
+                    .collect { page ->
+                        if (boundaryRequested) return@collect
+                        when {
+                            hasPreviousChapter && page < startOffset -> {
+                                boundaryRequested = true
+                                latestOnPreviousChapter.value()
+                            }
+                            hasNextChapter && page >= nextSentinel -> {
+                                boundaryRequested = true
+                                latestOnNextChapter.value()
+                            }
+                        }
+                    }
+            }
+
+            fun requestChapter(turn: PagedTurn) {
+                if (boundaryRequested) return
+                when (turn) {
+                    PagedTurn.NextChapter -> {
+                        boundaryRequested = true
+                        latestOnNextChapter.value()
+                    }
+                    PagedTurn.PreviousChapter -> {
+                        boundaryRequested = true
+                        latestOnPreviousChapter.value()
+                    }
+                    else -> Unit
+                }
             }
 
             HorizontalPager(
@@ -217,20 +279,35 @@ fun PagedReader(
                             onHorizontalDrag = { _, delta -> total += delta }
                         )
                     }
-                    .pointerInput(settings.gestureSettings, settings.tapZoneRatio, pages.size) {
+                    .pointerInput(
+                        settings.gestureSettings,
+                        settings.tapZoneRatio,
+                        pages.size,
+                        startOffset,
+                        hasPreviousChapter,
+                        hasNextChapter
+                    ) {
                         val hasDoubleTap = settings.gestureSettings.doubleTapAction != GestureAction.NONE
                         awaitReaderTaps(
                             onTap = { offset ->
                                 val action = ReaderBehavior.tapAction(offset.x, size.width.toFloat(), settings)
+                                val currentContentPage = (pagerState.currentPage - startOffset)
+                                    .coerceIn(0, pages.size - 1)
                                 when (action) {
                                     GestureAction.PREVIOUS_PAGE -> {
-                                        if (pagerState.currentPage > 0) {
-                                            scope.launch { pagerState.scrollToPage(pagerState.currentPage - 1) }
+                                        when (val turn = pagedBackwardTurn(currentContentPage, hasPreviousChapter)) {
+                                            is PagedTurn.Page -> {
+                                                scope.launch { pagerState.scrollToPage(startOffset + turn.page) }
+                                            }
+                                            else -> requestChapter(turn)
                                         }
                                     }
                                     GestureAction.NEXT_PAGE -> {
-                                        if (pagerState.currentPage < pages.size - 1) {
-                                            scope.launch { pagerState.scrollToPage(pagerState.currentPage + 1) }
+                                        when (val turn = pagedForwardTurn(currentContentPage, pages.size, hasNextChapter)) {
+                                            is PagedTurn.Page -> {
+                                                scope.launch { pagerState.scrollToPage(startOffset + turn.page) }
+                                            }
+                                            else -> requestChapter(turn)
                                         }
                                     }
                                     else -> latestOnMiddleTap.value()
@@ -250,18 +327,28 @@ fun PagedReader(
                         )
                     }
             ) { pageIndex ->
-                PageContent(
-                    fragments = pages[pageIndex],
-                    bodyStyle = bodyStyle,
-                    titleStyle = titleStyle,
-                    headingStyle = headingStyle,
-                    contentWidth = contentWidth,
-                    gap = gap,
-                    palette = palette,
-                    annotations = annotations,
-                    onHighlightSelection = onHighlightSelection,
-                    onBookmarkSelection = onBookmarkSelection
-                )
+                val contentIndex = pageIndex - startOffset
+                if (contentIndex in pages.indices) {
+                    PageContent(
+                        fragments = pages[contentIndex],
+                        bodyStyle = bodyStyle,
+                        titleStyle = titleStyle,
+                        headingStyle = headingStyle,
+                        contentWidth = contentWidth,
+                        gap = gap,
+                        palette = palette,
+                        annotations = annotations,
+                        onHighlightSelection = onHighlightSelection,
+                        onBookmarkSelection = onBookmarkSelection
+                    )
+                } else {
+                    // Sentinel page: an empty chapter-coloured page the swipe can settle on.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(palette.background)
+                    )
+                }
             }
         }
     }

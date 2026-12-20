@@ -366,4 +366,39 @@
     <string name="permission_read_library_description">Permite que esta aplicación lea tu lista de libros y tu progreso de lectura. El texto de los libros y las rutas de archivo nunca se exponen.</string>
     <string name="permission_write_library_label">Modificar la biblioteca</string>
     <string name="permission_write_library_description">Permite que esta aplicación modifique tu biblioteca. FlowReader rechaza todas las escrituras.</string>
+
+    <!-- v56.8: reader gesture guide, app usage guide, localized gesture action labels -->
+    <string name="reader_menu_gesture_guide">Gestos y controles</string>
+    <string name="gesture_guide_title">Guía de gestos de lectura</string>
+    <string name="gesture_guide_intro">Estas son tus combinaciones actuales. Cámbialas en Ajustes → Personalizar gestos.</string>
+    <string name="gesture_guide_selection">Mantén pulsado el texto para seleccionar un pasaje y luego resáltalo, cópialo, añade un marcador o una nota. Arrastra los tiradores para ampliar la selección.</string>
+    <string name="gesture_guide_progress">Toca el centro para mostrar u ocultar los controles. Arrastra la barra de progreso inferior para saltar a cualquier punto del capítulo; al soltar, los controles permanecen un momento antes de ocultarse.</string>
+    <string name="gesture_guide_page_mode">En modo páginas, toca los lados o desliza para pasar de página. Pasar de la última página abre el capítulo siguiente, y volver antes de la primera abre el anterior. Cambia entre desplazamiento y páginas en Ajustes de lectura.</string>
+    <string name="gesture_action_previous_page">Página / capítulo anterior</string>
+    <string name="gesture_action_next_page">Página / capítulo siguiente</string>
+    <string name="gesture_action_toggle_controls">Mostrar / ocultar controles</string>
+    <string name="gesture_action_show_settings">Abrir ajustes de lectura</string>
+    <string name="gesture_action_show_bookmarks">Abrir lista de marcadores</string>
+    <string name="gesture_action_show_toc">Abrir índice</string>
+    <string name="gesture_action_add_bookmark">Añadir marcador</string>
+    <string name="gesture_action_none">Sin acción</string>
+    <string name="settings_gesture_guide">Guía de gestos</string>
+    <string name="settings_gesture_guide_desc">Consulta tus gestos actuales y otros controles de lectura</string>
+    <string name="settings_section_help">Ayuda</string>
+    <string name="settings_usage_guide">Guía de uso</string>
+    <string name="settings_usage_guide_desc">Recorrido por importación, lectura, búsqueda, notas y copias</string>
+    <string name="library_usage_guide">Guía de uso</string>
+    <string name="usage_guide_title">Guía de uso</string>
+    <string name="usage_guide_import_title">Importar libros</string>
+    <string name="usage_guide_import_body">Toca el botón de la biblioteca o Importar en la barra superior para añadir EPUB, TXT, PDF, Markdown, FB2, MOBI, imágenes JPG/PNG/WebP o archivos ZIP/CBZ. Los ZIP/CBZ de cómic se importan como un solo cómic y los ZIP de libros importan todos los libros compatibles que contienen; también puedes abrir archivos con FlowReader desde Abrir con del sistema.</string>
+    <string name="usage_guide_reading_title">Lectura y maquetación</string>
+    <string name="usage_guide_reading_body">Toca un libro para empezar a leer; el progreso se guarda automáticamente. Mientras lees, toca el centro para abrir los controles con capítulos, marcadores, ajustes de lectura, búsqueda y compartir progreso. Los ajustes de lectura permiten ajustar fuente, tamaño, interlineado y espaciado entre párrafos, sangría inicial, tema de fondo, modo de página (desplazamiento / páginas / ninguno), recordatorio de descanso visual y modo nocturno automático. Mantén pulsado el texto para seleccionarlo y resaltar, copiar o anotar un pasaje.</string>
+    <string name="usage_guide_search_title">Búsqueda y notas</string>
+    <string name="usage_guide_search_body">Usa la barra superior de la biblioteca para abrir la búsqueda global y encontrar libros por título, autor o texto; la página de búsqueda muestra el progreso de la indexación y vuelve a ejecutar la consulta al terminar. La búsqueda de texto completo dentro de un libro solo busca en el libro abierto. Los resaltados y notas se pueden ver, buscar y exportar desde Resaltados y notas del lector o desde la pestaña Notas.</string>
+    <string name="usage_guide_notes_title">Marcadores, resaltados y listas de lectura</string>
+    <string name="usage_guide_notes_body">Mantén pulsado el texto mientras lees para añadir un resaltado o una nota, o añade un marcador desde los controles; ambos se guardan con el libro y se ven dentro del libro o en la página de notas. En la biblioteca puedes crear categorías y listas de lectura para ordenar los libros según tu orden de lectura, y consultar estadísticas y rachas.</string>
+    <string name="usage_guide_data_title">Copia de seguridad y transferencia por red local</string>
+    <string name="usage_guide_data_body">Copia de seguridad exporta libros, progreso, marcadores, resaltados, categorías y listas de lectura en un solo archivo, que Restaurar datos importa en otro dispositivo; restaurar sobrescribe los datos actuales, así que haz una copia primero. Transferencia por red local convierte el dispositivo en una dirección HTTP temporal (con un token aleatorio) en la misma Wi-Fi para que otro dispositivo descargue la copia; el servidor se detiene en cuanto termina la transferencia o se cierra el diálogo. Importar OPDS permite explorar catálogos Calibre, COPS, Komga y similares en tu red doméstica y descargar libros a este dispositivo.</string>
+    <string name="usage_guide_privacy_title">Primero sin conexión y privacidad</string>
+    <string name="usage_guide_privacy_body">FlowReader no tiene cuentas, no hace analítica y no sube nada: todos los libros y registros de lectura permanecen en este dispositivo. El único permiso de red se usa solo para catálogos OPDS y transferencia de copias en la red local de casa. La copia en la nube de Android no incluye datos de la aplicación; usa la copia de seguridad, la transferencia por red local o OPDS para migrar o respaldar.</string>
 </resources>

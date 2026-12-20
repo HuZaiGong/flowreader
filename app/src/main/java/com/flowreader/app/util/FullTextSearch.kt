@@ -30,8 +30,11 @@ class FullTextSearch @Inject constructor(
          *
          * 1 — original schema: every column indexed, `unicode61` tokenizer (no CJK support).
          * 2 — original text columns `UNINDEXED`; searchable text moved to bigram streams.
+         * 3 — FTS4 instead of FTS5: **Android's bundled SQLite is not compiled with `fts5`**, so
+         *     every `CREATE VIRTUAL TABLE ... USING fts5` threw `no such module: fts5` on device and
+         *     search could never work, while the JVM tests passed because `sqlite-jdbc` bundles it.
          */
-        private const val SCHEMA_VERSION = 2
+        private const val SCHEMA_VERSION = 3
 
         /** Characters of original text kept on each side of a match in the returned snippet. */
         private const val SNIPPET_CONTEXT = 24
@@ -69,21 +72,25 @@ class FullTextSearch @Inject constructor(
         /**
          * In-book search, scoped to one book.
          *
-         * `book_id` **must** be compared through `CAST(? AS INTEGER)`. `book_content_fts` is an
-         * FTS5 external-content table, so its columns have no declared type and therefore no
-         * column affinity, while the values come back from `book_content.book_id` as INTEGER.
+         * `book_id` **must** be compared through `CAST(? AS INTEGER)`. `book_content_fts` is a
+         * virtual table whose columns are declared without types, so they have no column affinity,
+         * while the values come back from `book_content.book_id` as INTEGER.
          * `SQLiteDatabase.rawQuery()` can only bind `String` arguments, and SQLite never treats
          * INTEGER 5 as equal to TEXT '5' when no affinity converts one side — so a bare
          * `book_id = ?` matched nothing and in-book search always returned zero results.
-         * Declaring the column `UNINDEXED` does not change that: `UNINDEXED` only removes the
-         * column from the full-text index, it does not give it an affinity.
-         * Guarded by `FullTextSearchQueryTest` and `FullTextSearchEngineTest`.
+         * Declaring the column `notindexed` does not change that: it only removes the column from
+         * the full-text index, it does not give it an affinity.
+         * Guarded by `FullTextSearchQueryTest`, `FullTextSearchEngineTest` and
+         * `FullTextSearchAndroidSqliteTest`.
+         *
+         * `ORDER BY rowid` rather than FTS5's `rank`: FTS4 has no `rank` column, and ordering by
+         * docid keeps paging (`LIMIT`/`OFFSET` in [SEARCH_ALL_SQL]) stable.
          */
         internal const val SEARCH_IN_BOOK_SQL =
             "SELECT chapter_index, chapter_title, $SNIPPET_SLICE\n" +
                 "FROM book_content_fts\n" +
                 "WHERE book_id = CAST(? AS INTEGER) AND book_content_fts MATCH ?\n" +
-                "ORDER BY rank\n" +
+                "ORDER BY rowid\n" +
                 "LIMIT ?"
 
         /** Global search across every indexed book; no book scoping, so no CAST needed. */
@@ -91,7 +98,7 @@ class FullTextSearch @Inject constructor(
             "SELECT book_id, chapter_index, chapter_title, $SNIPPET_SLICE\n" +
                 "FROM book_content_fts\n" +
                 "WHERE book_content_fts MATCH ?\n" +
-                "ORDER BY rank\n" +
+                "ORDER BY rowid\n" +
                 "LIMIT ? OFFSET ?"
 
         /**
@@ -103,9 +110,9 @@ class FullTextSearch @Inject constructor(
          * it is off by default. So an upsert on `UNIQUE(book_id, chapter_index)` dropped the old row
          * without firing `book_content_ad`, leaving its terms in `book_content_fts` pointing at a
          * rowid that no longer existed — and since `AUTOINCREMENT` never reuses a rowid, the insert
-         * could not repair it either. The next query against that book failed with
-         * `SQLITE_CORRUPT_VTAB`, permanently, because an external-content table trusts the index to
-         * agree with its content table. Every reader open re-indexes, so this was one book-reopen
+         * could not repair it either. An external-content table trusts the index to agree with its
+         * content table, so that book then matched on text it no longer contained, and `integrity-check`
+         * reported `SQLITE_CORRUPT_VTAB`. Every reader open re-indexes, so this was one book-reopen
          * away for anyone. `FullTextSearchEngineTest` covers it.
          */
         internal const val DELETE_CHAPTER_SQL =
@@ -128,7 +135,7 @@ class FullTextSearch @Inject constructor(
 
         /**
          * The schema, as constants so `FullTextSearchEngineTest` can execute the *shipped* DDL
-         * against a real FTS5 build. Hand-copying it into the test would let a schema change pass
+         * against a real FTS4 build. Hand-copying it into the test would let a schema change pass
          * while the test kept validating the old one — the failure mode this whole test exists to
          * prevent.
          */
@@ -167,21 +174,37 @@ class FullTextSearch @Inject constructor(
         /**
          * Only the two `*_indexed` columns carry searchable text; they hold overlapping bigrams of
          * the folded original (see [CjkTokenizer]). Everything a result needs to *display* is
-         * `UNINDEXED`: keeping `book_id` and `chapter_index` out of the index stops a query for "5"
+         * `notindexed`: keeping `book_id` and `chapter_index` out of the index stops a query for "5"
          * from matching every chapter of book 5, and keeping `content` out avoids indexing each
          * chapter twice, once raw and once segmented.
+         *
+         * **FTS4, not FTS5.** Android's bundled SQLite (`libsqlite.so`, and Robolectric's copy of
+         * it) is compiled without `SQLITE_ENABLE_FTS5`, so `USING fts5` fails at `CREATE` time with
+         * `no such module: fts5`. FTS5 passed every JVM test only because `sqlite-jdbc` bundles it.
+         * FTS3/FTS4 *are* compiled in on every Android version this app supports, and `unicode61`
+         * has been part of them since SQLite 3.7.13. `FullTextSearchAndroidSqliteTest` runs this
+         * exact DDL against the AOSP SQLite that Robolectric loads, so an unsupported module can
+         * no longer slip through.
+         *
+         * `content='book_content'` makes this an external-content table: the readable payload stays
+         * in one place and only the bigram streams are indexed. FTS4 assumes `docid` equals the
+         * content table's rowid, which `book_content.id INTEGER PRIMARY KEY AUTOINCREMENT` is.
          */
         internal val CREATE_FTS_TABLE =
             """
-            CREATE VIRTUAL TABLE IF NOT EXISTS book_content_fts USING fts5(
-                book_id UNINDEXED,
-                chapter_index UNINDEXED,
-                chapter_title UNINDEXED,
-                content UNINDEXED,
+            CREATE VIRTUAL TABLE IF NOT EXISTS book_content_fts USING fts4(
+                book_id,
+                chapter_index,
+                chapter_title,
+                content,
                 title_indexed,
                 content_indexed,
+                notindexed=book_id,
+                notindexed=chapter_index,
+                notindexed=chapter_title,
+                notindexed=content,
                 content='book_content',
-                content_rowid='id'
+                tokenize=unicode61
             )
             """.trimIndent()
 
@@ -189,36 +212,40 @@ class FullTextSearch @Inject constructor(
             """
             CREATE TRIGGER IF NOT EXISTS book_content_ai AFTER INSERT ON book_content BEGIN
                 INSERT INTO book_content_fts(
-                    rowid, book_id, chapter_index, chapter_title, content, title_indexed, content_indexed)
+                    docid, book_id, chapter_index, chapter_title, content, title_indexed, content_indexed)
                 VALUES (
                     new.id, new.book_id, new.chapter_index, new.chapter_title, new.content,
                     new.title_indexed, new.content_indexed);
             END
             """.trimIndent()
 
+        /**
+         * FTS4 has no `'delete'` command (that is an FTS5 feature), so removing a row means
+         * `DELETE FROM book_content_fts WHERE docid = ?`. That statement makes FTS4 read the old
+         * terms from the content table, which is why this trigger must be **BEFORE** DELETE: after
+         * the fact the row is gone and the terms could never be located, leaving the index pointing
+         * at text that no longer exists.
+         */
         internal val CREATE_TRIGGER_DELETE =
             """
-            CREATE TRIGGER IF NOT EXISTS book_content_ad AFTER DELETE ON book_content BEGIN
-                INSERT INTO book_content_fts(
-                    book_content_fts, rowid, book_id, chapter_index, chapter_title, content,
-                    title_indexed, content_indexed)
-                VALUES (
-                    'delete', old.id, old.book_id, old.chapter_index, old.chapter_title, old.content,
-                    old.title_indexed, old.content_indexed);
+            CREATE TRIGGER IF NOT EXISTS book_content_ad BEFORE DELETE ON book_content BEGIN
+                DELETE FROM book_content_fts WHERE docid = old.id;
             END
             """.trimIndent()
 
-        internal val CREATE_TRIGGER_UPDATE =
+        /** Updates are not used by the indexer, but an unguarded `UPDATE` would desynchronize it. */
+        internal val CREATE_TRIGGER_UPDATE_DELETE =
+            """
+            CREATE TRIGGER IF NOT EXISTS book_content_bu BEFORE UPDATE ON book_content BEGIN
+                DELETE FROM book_content_fts WHERE docid = old.id;
+            END
+            """.trimIndent()
+
+        internal val CREATE_TRIGGER_UPDATE_INSERT =
             """
             CREATE TRIGGER IF NOT EXISTS book_content_au AFTER UPDATE ON book_content BEGIN
                 INSERT INTO book_content_fts(
-                    book_content_fts, rowid, book_id, chapter_index, chapter_title, content,
-                    title_indexed, content_indexed)
-                VALUES (
-                    'delete', old.id, old.book_id, old.chapter_index, old.chapter_title, old.content,
-                    old.title_indexed, old.content_indexed);
-                INSERT INTO book_content_fts(
-                    rowid, book_id, chapter_index, chapter_title, content, title_indexed, content_indexed)
+                    docid, book_id, chapter_index, chapter_title, content, title_indexed, content_indexed)
                 VALUES (
                     new.id, new.book_id, new.chapter_index, new.chapter_title, new.content,
                     new.title_indexed, new.content_indexed);
@@ -232,7 +259,8 @@ class FullTextSearch @Inject constructor(
             CREATE_FTS_TABLE,
             CREATE_TRIGGER_INSERT,
             CREATE_TRIGGER_DELETE,
-            CREATE_TRIGGER_UPDATE
+            CREATE_TRIGGER_UPDATE_DELETE,
+            CREATE_TRIGGER_UPDATE_INSERT
         )
     }
 
@@ -295,6 +323,7 @@ class FullTextSearch @Inject constructor(
         db.execSQL("DROP TRIGGER IF EXISTS book_content_ai")
         db.execSQL("DROP TRIGGER IF EXISTS book_content_ad")
         db.execSQL("DROP TRIGGER IF EXISTS book_content_au")
+        db.execSQL("DROP TRIGGER IF EXISTS book_content_bu")
         db.execSQL("DROP TABLE IF EXISTS book_content_fts")
         db.execSQL("DROP TABLE IF EXISTS book_content")
         db.execSQL("DROP TABLE IF EXISTS indexed_books")

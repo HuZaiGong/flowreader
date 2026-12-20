@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.Gesture
 import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PauseCircle
@@ -79,6 +80,7 @@ fun ReaderControls(
     onSearchClick: () -> Unit,
     onImmersiveClick: () -> Unit,
     onShareClick: () -> Unit,
+    onGestureGuideClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onProgressCommit: (Float) -> Unit,
     onProgressDraggingChange: (Boolean) -> Unit,
@@ -183,6 +185,14 @@ fun ReaderControls(
                             onClick = {
                                 overflowExpanded = false
                                 onShareClick()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.reader_menu_gesture_guide)) },
+                            leadingIcon = { Icon(Icons.Default.Gesture, contentDescription = null) },
+                            onClick = {
+                                overflowExpanded = false
+                                onGestureGuideClick()
                             }
                         )
                     }
