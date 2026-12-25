@@ -31,7 +31,6 @@ class RepositoryAndBackupInstrumentedTest {
     @Before
     fun setUp() {
         val context = targetContext()
-        context.deleteDatabase("flowreader_fts.db")
         graph = InstrumentedTestGraph(context)
         backupFile = File(context.cacheDir, "instrumented-backup.json")
         backupFile.delete()
@@ -41,7 +40,6 @@ class RepositoryAndBackupInstrumentedTest {
     fun tearDown() {
         backupFile.delete()
         graph.close()
-        targetContext().deleteDatabase("flowreader_fts.db")
     }
 
     @Test

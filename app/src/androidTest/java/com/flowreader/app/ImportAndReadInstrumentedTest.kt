@@ -33,8 +33,6 @@ class ImportAndReadInstrumentedTest {
     @Before
     fun setUp() {
         val context = targetContext()
-        context.deleteDatabase("flowreader_db")
-        context.deleteDatabase("flowreader_fts.db")
         runBlocking {
             SettingsRepositoryImpl(context).setOnboardingCompleted()
         }
