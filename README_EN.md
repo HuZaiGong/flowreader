@@ -107,23 +107,26 @@ cd flowreader
 ./gradlew testDebugUnitTest      # all JVM unit tests
 ```
 
-CI runs six gates in a fixed order, and you can run the same ones locally:
+CI runs on pushes to `main`/`dev` and PRs to `main`; these gates run in a fixed order and you can run the same ones locally:
 
 ```bash
 ./gradlew verifyKotlinStyle      # ktlint (every module except :app) + repo-wide whitespace check
 ./gradlew testDebugUnitTest      # :app / :core / :domain / :feature:reader
 ./gradlew coverageSummary        # file-count test breadth ≥ 40% (currently 100.0%, 72/72)
+./gradlew :app:koverVerifyDebug  # aggregated debug line coverage ≥ 20% (Kover 0.9.11)
 ./gradlew assembleDebug
-./gradlew verifyRoborazziDebug   # screenshot regression
-./gradlew performanceBaseline    # APK size against baseline/apk-size.properties
+./gradlew verifyRoborazziDebug   # screenshot regression (8 goldens)
+./gradlew performanceBaseline    # APK size gate (fails above baseline + 256KB)
 ```
 
 Two traps worth knowing about before your first change:
 
 - **ktlint doesn't cover `:app`.** Kotlin there is only scanned by the whitespace gate — **one** tab or trailing space in any `.kt` / `.kts` file anywhere in the repo turns the whole build red. `.editorconfig` sets 4 spaces, LF, 140-column lines.
-- **`coverageSummary` is a file-count ratio, not line coverage.** The denominator counts every main-source file in `:core`, plus domain models, repository interfaces and ViewModels. So adding a domain model without a test fails the build even if you touched nothing else.
+- **`coverageSummary` is a file-count ratio, not line coverage.** The denominator counts every main-source file in `:core`, plus domain models, repository interfaces and ViewModels. So adding a domain model without a test fails the build even if you touched nothing else. `:app:koverVerifyDebug` separately enforces 20% aggregated debug line coverage, and `performanceBaseline` fails when either APK grows by more than 256KB over the stored baseline; it only rewrites `baseline/apk-size.properties` when run with `-PupdatePerformanceBaseline`.
 
-A separate `.github/workflows/android-emulator.yml` runs instrumentation tests and an APK launch smoke test on a GitHub-hosted API 35 x86_64 AOSP emulator with KVM: real `MainActivity` startup, FTS4 search on the platform SQLite, APK installation, process/resumed-activity checks and crash-log inspection, with reports, logcat and a screenshot uploaded as artifacts. It covers AOSP behavior; ARM64 and OEM ROM checks still belong in a pre-release real-device or cloud-device pass.
+A separate `.github/workflows/android-emulator.yml` runs instrumentation tests and an APK launch smoke test on a GitHub-hosted API 35 x86_64 AOSP emulator with KVM: real `MainActivity` startup, `ACTION_VIEW` import and reader navigation, Room annotation/bookmark/progress CRUD, backup export/restore round-trip, FTS4 search on the platform SQLite, APK installation, process/resumed-activity checks and crash-log inspection, with reports, logcat and a screenshot uploaded as artifacts. It covers AOSP behavior; ARM64 and OEM ROM checks still belong in a pre-release real-device or cloud-device pass.
+
+`build.yml` builds a debug APK only for PRs. Tag pushes (`v*`) or manual dispatches run the signed-release job: it verifies that the tag matches `versionName`, restores the release keystore from GitHub Secrets, checks the APK certificate against `release-cert.sha256`, and publishes the APK SHA-256 in the release notes and as an attachment. `main` requires the `verify`, `build` and `emulator` checks and a pull request.
 
 ---
 
@@ -165,7 +168,7 @@ These are hard constraints, not descriptions of the current implementation:
 - The **ContentProvider** exposes read-only book metadata and progress — no file paths, no book text, and all writes refused. It stays open to other apps (automation tools and the like), but since v56.6.2 a caller has to declare a custom permission and get your runtime consent, instead of reading your library silently from the moment it installs.
 - **FileProvider authorizes exactly one subdirectory, `share_cards/`** (the repo has exactly one `getUriForFile()` call site).
 - **No WebView anywhere.** FTS queries are structurally escaped by `CjkTokenizer.fold()`, `LIKE` wildcards are escaped through `SqlLike.escape()`, and HTML / Markdown exports are escaped; the audit gate forbids new `!!`.
-- **Release builds are signed with a real key**, whose keystore and passwords stay out of version control; environments without the keystore (CI, a fresh clone) fall back to debug signing so they still build.
+- **Release builds are signed with a real key**, whose keystore and passwords stay out of version control; the release workflow restores the keystore from GitHub Secrets and verifies the certificate fingerprint against `release-cert.sha256`. Environments without the keystore (a fresh clone) fall back to debug signing so they still build.
 
 ---
 

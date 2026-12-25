@@ -18,9 +18,10 @@ FlowReader（心流阅读）是离线优先的 Android 电子书阅读器：Jetp
 ./gradlew testDebugUnitTest        # 全部 JVM 单元测试
 ./gradlew verifyKotlinStyle        # ktlint（不含 :app）+ 全仓空白字符门禁
 ./gradlew coverageSummary          # 测试广度文件比，须保持 >= 40%
-./gradlew verifyRoborazziDebug     # 截图回归门禁
+./gradlew :app:koverVerifyDebug    # 聚合 debug 行覆盖率门禁（>= 20%，当前约 20.9%）
+./gradlew verifyRoborazziDebug     # 截图回归门禁（8 张金样）
 ./gradlew recordRoborazziDebug     # 有意的视觉改动后重录基准图
-./gradlew performanceBaseline      # debug+release APK 体积与基线对比（会重写基线）
+./gradlew performanceBaseline      # debug+release APK 体积门禁（256KB 容差；仅 -PupdatePerformanceBaseline 才重写基线）
 ./gradlew :app:connectedDebugAndroidTest  # 在已连接的模拟器/真机上运行仪器测试（CI 为 android-emulator.yml）
 ./gradlew clean                    # KSP/生成产物状态看起来异常时
 ```
@@ -34,23 +35,23 @@ FlowReader（心流阅读）是离线优先的 Android 电子书阅读器：Jetp
 
 ## CI 与发布自动化
 
-`ci.yml` 与 `build.yml` 在推送 `main` 及向 `main` 提 PR 时触发；`android-emulator.yml` 另在 `dev`/`main` push、面向 `main` 的 PR 与手动 `workflow_dispatch` 时触发。
+`ci.yml` 在 `main`/`dev` 分支 push 及向 `main` 提 PR 时触发；`android-emulator.yml` 另在 `dev`/`main` push、面向 `main` 的 PR 与手动 `workflow_dispatch` 时触发。
 
-- `ci.yml` 按此顺序执行：`verifyKotlinStyle` → `testDebugUnitTest` → `coverageSummary` → `assembleDebug` → `verifyRoborazziDebug` → `performanceBaseline`。
+- `ci.yml` 按此顺序执行：`verifyKotlinStyle` → `testDebugUnitTest` → `coverageSummary` → `:app:koverVerifyDebug` → `assembleDebug` → `verifyRoborazziDebug` → `performanceBaseline`。
 - `android-emulator.yml` 在 GitHub 托管 `ubuntu-latest`（带 `/dev/kvm`）的 API 35 x86_64 AOSP 模拟器上执行 `:app:connectedDebugAndroidTest` 与 `.github/scripts/android-smoke.sh`（安装 debug APK、冷启动 `MainActivity`、检查进程／前台 Activity／无 FATAL 或 ANR、截图），上传测试报告、logcat 与截图 artifact。覆盖 AOSP 平台行为，ARM64/OEM 真机仍需发布前验收。
-- `build.yml` 构建 APK，并且**在推送 `main` 时自动发布 GitHub Release**：用 grep 从 `app/build.gradle.kts` 取出 `versionName`，打 `v<versionName>` 标签，再用 `awk` 抽取 `CHANGELOG.md` 中 `## [v<versionName>]` 段落作为发布正文。所以在任何内容合入 `main` 之前，`versionName`、CHANGELOG 标题与目标标签三者必须一致，否则发布出去的版本标签错配、正文为空。`versionCode` 规则是 `主*100 + 次*10 + 修订`（5640 = 56.4.0）。因此升版本必然是一对耦合的改动：`app/build.gradle.kts` 里的 `versionName`/`versionCode`，以及 `CHANGELOG.md` 中对应的 `## [vX.Y.Z]` 标题。
+- `build.yml` 对 PR 只构建 debug APK；`release` job 只在 `v*` 标签推送或手动 `workflow_dispatch`（可选 `publish` 输入）时运行：校验标签等于 `v<versionName>`，从仓库 Secrets 临时还原发布密钥库并写入 `keystore.properties`，用 `apksigner` 拒绝 `CN=Android Debug` 并对 `release-cert.sha256`／`RELEASE_CERT_SHA256` 校验证书指纹，同时在发布正文与附件中给出 APK SHA-256。`main` 分支受仓库 ruleset 保护，要求 `verify`、`build`、`emulator` 检查并通过 PR 合入，禁止 force-push 与删除。`versionCode` 规则是 `主*100 + 次*10 + 修订`（5640 = 56.4.0）；升版本必须同步 `app/build.gradle.kts` 的 `versionName`/`versionCode` 与 `CHANGELOG.md` 的 `## [vX.Y.Z]` 标题。
 
 未真正运行过 Gradle 任务前，不要声称检查已通过。
 
-## 四个容易踩的验证门禁
+## 容易踩的验证门禁
 
 - **ktlint 跳过 `:app`。** 根 `build.gradle.kts` 的 `subprojects` 块对除 `:app` 以外的每个模块启用 ktlint。`:app` 模块的 Kotlin 只受 `verifyKotlinStyle` 内那道空白字符门禁约束——仓库里任何 `.kt`/`.kts` 文件出现 Tab 或行尾空格，都会让整个构建失败。`.editorconfig` 规定：4 空格缩进、LF 换行、140 字符行宽、`android_studio` ktlint 风格。
 
-- **`coverageSummary` 是文件数量比，不是行覆盖率。** 分子：`app`/`core`/`feature:*`/`domain` 四个测试源集里的测试文件。分母：app 的 `data/repository/*Repository*.kt` + app 的 `ui/screens/**/*ViewModel.kt` + feature 的 `*ViewModel.kt` + **`:core` 的全部主源文件** + `domain/repository/*.kt` + `domain/model/*.kt`。当前 72/72 = 100.0%（31 个 app + 18 个 core + 4 个 feature + 19 个 domain 测试）。该口径只统计 `src/test`；`app/src/androidTest` 还有 2 个仪器测试（`AppLaunchInstrumentedTest`、`FullTextSearchInstrumentedTest`），由 `android-emulator.yml` 执行。注意 `AppShellViewModel` 在 `ui/` 而非 `ui/screens/`，不在分母里；`:feature:*` 的 main 源文件也不在分母里，只有它们的测试计入分子。仅仅新增一个 `:core` 文件、一个 domain 模型或一个 ViewModel 而不配上对应测试，就足以让构建失败。
+- **`coverageSummary` 是文件数量比，不是行覆盖率。** 分子：`app`/`core`/`feature:*`/`domain` 四个测试源集里的测试文件。分母：app 的 `data/repository/*Repository*.kt` + app 的 `ui/screens/**/*ViewModel.kt` + feature 的 `*ViewModel.kt` + **`:core` 的全部主源文件** + `domain/repository/*.kt` + `domain/model/*.kt`。当前 72/72 = 100.0%（31 个 app + 18 个 core + 4 个 feature + 19 个 domain 测试）。该口径只统计 `src/test`；`app/src/androidTest` 另有 4 个仪器测试类与共享 `InstrumentedTestGraph` 辅助（`AppLaunchInstrumentedTest`、`ImportAndReadInstrumentedTest`、`RepositoryAndBackupInstrumentedTest`、`FullTextSearchInstrumentedTest`），由 `android-emulator.yml` 执行。注意 `AppShellViewModel` 在 `ui/` 而非 `ui/screens/`，不在分母里；`:feature:*` 的 main 源文件也不在分母里，只有它们的测试计入分子。仅仅新增一个 `:core` 文件、一个 domain 模型或一个 ViewModel 而不配上对应测试，就足以让构建失败。另由 `:app:koverVerifyDebug` 执行 **20% 聚合 debug 行覆盖率门禁**（Kover 0.9.11，当前约 20.9%，同样只统计 `src/test`）。
 
-- **基准截图已入库。** Roborazzi 1.40 + Robolectric 跑在 JVM 上（不需要模拟器）；两张基准图在 `app/src/test/snapshots/`（`library_shelf_light.png`、`library_skeleton_dark.png`）。截图 API 是 `captureRoboImage(filePath = "src/test/snapshots/<name>.png") { content }` 搭配 `@GraphicsMode(NATIVE)`——1.40 已经没有 `RoborazziRule` 了。插件只在 `:app` 启用。任何有意的视觉改动都需要跑 `recordRoborazziDebug` 并提交新的 PNG。
+- **基准截图已入库。** Roborazzi 1.40 + Robolectric 跑在 JVM 上（不需要模拟器）；8 张基准图在 `app/src/test/snapshots/`：原有 `library_shelf_light.png`、`library_skeleton_dark.png`，以及 `AppShellScreenshotTest` 录制的 `library_shell_light.png`、`library_shell_dark.png`、`library_shell_large_font.png`、`library_shell_rtl.png`、`settings_shell_light.png`、`tablet_navigation_rail_light.png`（覆盖浅/深色外壳、2 倍字体、RTL、设置页与 840dp 平板导航栏，并注入系统栏 inset）。截图 API 是 `captureRoboImage(filePath = "src/test/snapshots/<name>.png") { content }` 搭配 `@GraphicsMode(NATIVE)`——1.40 已经没有 `RoborazziRule` 了。插件只在 `:app` 启用。任何有意的视觉改动都需要跑 `recordRoborazziDebug` 并提交新的 PNG；布局/inset 仍须由 `ShellWindowInsetsTest` 这类实测断言把守。
 
-- **`performanceBaseline` 会重写自己的基线。** 它构建 debug + release 两个包，与 `baseline/apk-size.properties`（debug 27687KB / release 11027KB）对比并对体积增长告警，然后覆盖该文件。本地运行会产生一处 diff——除非体积变化本身是预期的，否则不要提交这次重写。另外 `PERF-WARNING` 只是一句 `println`，不会让构建失败；**不要拿增量构建出来的 APK 判断体积回归**，AGP 的增量打包会留下条目间空洞，曾把 8KB 的真实差异放大成 1063KB 的假增长。要判断就先 `clean`。
+- **`performanceBaseline` 现在是真门禁。** 它构建 debug + release 两个包，与 `baseline/apk-size.properties`（debug 27810KB / release 11118KB）对比，任一方增长超过 256KB 即令构建失败；它**只在显式传入 `-PupdatePerformanceBaseline` 时才回写基线**（平时本地运行不再产生 diff）。若增长确属预期，运行 `./gradlew clean performanceBaseline -PupdatePerformanceBaseline` 并提交基线。**不要拿增量构建出来的 APK 判断体积回归**，AGP 的增量打包会留下条目间空洞，曾把 8KB 的真实差异放大成 1063KB 的假增长。要判断就先 `clean`。
 
 ## 模块划分与当前实况
 
@@ -122,7 +123,7 @@ FlowReader（心流阅读）是离线优先的 Android 电子书阅读器：Jetp
 - **局域网边界要在每个发起请求的调用点各自落实**，不能指望 OPDS 客户端代劳：全应用只有一项 `INTERNET` 权限，它是为局域网存在的。`LanTransferClient` 曾只校验 `http://` 前缀，于是一个公网链接就能把 200MB 内容拉下来交给会整体覆盖书库的备份导入器。
 - **导出的 ContentProvider 自 v56.6.2 起有权限门禁**：`READ_LIBRARY`（`dangerous`）+ `WRITE_LIBRARY`（`signature`）。这道检查在 Android 框架侧执行，单测覆盖不到，manifest 属性本身就是执行点；那 4 条文案必须 9 种语言齐全，因为会出现在系统授权对话框里。
 - **判断「密钥是否已提交」要看 `git ls-files -v` 和全历史扫描，不能读工作区文件**——根目录 `providers.yaml` 被标了 `skip-worktree`，工作区内容与 HEAD 不同而 `git status` 永远干净。另一条推论：论证「某个值不是密钥」不需要引用那个值。
-- **release 签名要在产物上验证**（`apksigner verify --print-certs`），并且先比 APK 与 `keystore.properties` 的时间戳——旧产物验证出 debug 签名，现象跟修复没生效一样。
+- **release 签名要在产物上验证**（`apksigner verify --print-certs`），并且先比 APK 与 `keystore.properties` 的时间戳——旧产物验证出 debug 签名，现象跟修复没生效一样。发布工作流从 GitHub Secrets（`RELEASE_KEYSTORE_BASE64`、`RELEASE_KEYSTORE_PASSWORD`、`RELEASE_KEY_ALIAS`、`RELEASE_KEY_PASSWORD`）临时还原密钥库，并把 `release-cert.sha256`（或 `RELEASE_CERT_SHA256` 变量）作为产物证书指纹的校验基准；密钥库与密码绝不进入仓库或工作流文件。新生成的生产密钥在仓库外单独备份；在它之前发布的 v56.8 APK 曾为 debug 签名，旧用户需卸载后重装正式签名版本。
 
 ## 文档现状（v56.8 核对）
 

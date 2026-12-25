@@ -38,23 +38,27 @@ cd flowreader
 
 ## CI 门禁
 
-CI（`.github/workflows/ci.yml`）严格按顺序跑以下六项，发往 `main` 的 PR 必须全部通过：
+CI（`.github/workflows/ci.yml`）在 `main`/`dev` 分支推送及面向 `main` 的 PR 上严格按顺序跑以下七项，发往 `main` 的 PR 必须全部通过：
 
 ```bash
 ./gradlew verifyKotlinStyle      # ktlint（:app 以外的模块）+ 全仓空白字符检查
 ./gradlew testDebugUnitTest      # 单元测试
 ./gradlew coverageSummary        # 测试广度文件比 ≥ 40%
+./gradlew :app:koverVerifyDebug  # 聚合 debug 行覆盖率 ≥ 20%
 ./gradlew assembleDebug          # 编译
-./gradlew verifyRoborazziDebug   # 截图回归
-./gradlew performanceBaseline    # APK 体积对比
+./gradlew verifyRoborazziDebug   # 截图回归（8 张金样）
+./gradlew performanceBaseline    # APK 体积门禁（超基线 256KB 失败）
 ```
 
-请在开 PR 前本地完整跑一遍。两个最常踩的点：
+请在开 PR 前本地完整跑一遍。几个最常踩的点：
 
-- **空白字符门禁**：全仓任意 `.kt` / `.kts` 文件中出现一个 tab 或行尾空格，整个构建就失败。`.editorconfig` 规定 4 空格缩进、LF 换行、行宽上限 140。
-- **`coverageSummary` 是文件数量比，不是行覆盖率**：新增一个领域模型或 `:core` 源文件却不加测试，就算别处一行没动也会挂。
+- **空白字符门禁**：全仓任意 `.kt` / `.kts` 文件中出现一个 tab 或行尾空白，整个构建就失败。`.editorconfig` 规定 4 空格缩进、LF 换行、行宽上限 140。
+- **`coverageSummary` 是文件数量比，不是行覆盖率**：新增一个领域模型或 `:core` 源文件却不加测试，就算别处一行没动也会挂。`:app:koverVerifyDebug` 另外检查 debug 单元测试行覆盖率。
+- **`performanceBaseline` 不会自动重写基线**：APK 体积较 `baseline/apk-size.properties` 增长超过 256KB 时构建失败；确认增长是有意为之后再运行 `./gradlew clean performanceBaseline -PupdatePerformanceBaseline` 并提交基线文件。
 
-另外，`.github/workflows/android-emulator.yml` 在 GitHub 托管的 API 35 x86_64 AOSP 模拟器（KVM 加速）上运行 `app/src/androidTest` 仪器测试与 `.github/scripts/android-smoke.sh` 安装启动冒烟测试（覆盖真实 `MainActivity`、真实平台 SQLite 的 FTS4 检索等），并上传报告、日志与截图 artifact；本地无模拟器/真机时无需运行 `:app:connectedDebugAndroidTest`。该模拟器只验证 AOSP 行为，ARM64 与 OEM 真机兼容仍需发布前验收。
+另外，`.github/workflows/android-emulator.yml` 在 GitHub 托管的 API 35 x86_64 AOSP 模拟器（KVM 加速）上运行 `app/src/androidTest` 仪器测试与 `.github/scripts/android-smoke.sh` 安装启动冒烟测试（覆盖真实 `MainActivity`、`ACTION_VIEW` 导入并进入阅读器、Room 笔记/书签/进度与备份恢复、真实平台 SQLite 的 FTS4 检索等），并上传报告、日志与截图 artifact；本地无模拟器/真机时无需运行 `:app:connectedDebugAndroidTest`。该模拟器只验证 AOSP 行为，ARM64 与 OEM 真机兼容仍需发布前验收。
+
+`.github/workflows/build.yml` 对 PR 只构建 debug APK；`v*` 标签推送或手动触发时才构建正式签名 APK，校验标签与 `versionName` 一致，并从 GitHub Secrets 还原发布密钥库、用 `release-cert.sha256` 校验产物证书指纹。`main` 分支要求 `verify`、`build`、`emulator` 检查通过并经 PR 合入。
 
 ## 代码约定
 
@@ -124,23 +128,27 @@ cd flowreader
 
 ## CI gates
 
-CI (`.github/workflows/ci.yml`) runs these six steps in strict order; a PR to `main` must pass all of them:
+CI (`.github/workflows/ci.yml`) runs on pushes to `main`/`dev` and PRs to `main`; these seven steps run in strict order and a PR to `main` must pass all of them:
 
 ```bash
 ./gradlew verifyKotlinStyle      # ktlint (all modules except :app) + whitespace check
 ./gradlew testDebugUnitTest      # unit tests
 ./gradlew coverageSummary        # file-count test breadth ≥ 40%
+./gradlew :app:koverVerifyDebug  # aggregated debug line coverage ≥ 20%
 ./gradlew assembleDebug          # build
-./gradlew verifyRoborazziDebug   # screenshot regression
-./gradlew performanceBaseline    # APK size comparison
+./gradlew verifyRoborazziDebug   # screenshot regression (8 goldens)
+./gradlew performanceBaseline    # APK size gate (fails above baseline + 256KB)
 ```
 
-Run the full set locally before opening the PR. The two most common traps:
+Run the full set locally before opening the PR. The traps worth knowing:
 
 - **Whitespace gate**: a single tab or trailing-space character in any `.kt`/`.kts` file fails the whole build. `.editorconfig` mandates 4-space indents, LF and a 140-char line cap.
-- **`coverageSummary` is a file-count ratio, not line coverage**: adding a domain model or a `:core` source file without tests fails the build even if nothing else changed.
+- **`coverageSummary` is a file-count ratio, not line coverage**: adding a domain model or a `:core` source file without tests fails the build even if nothing else changed. `:app:koverVerifyDebug` separately enforces line coverage.
+- **`performanceBaseline` never rewrites the baseline silently**: growth over 256KB fails; if intentional, run `./gradlew clean performanceBaseline -PupdatePerformanceBaseline` and commit the updated baseline.
 
-A separate `.github/workflows/android-emulator.yml` runs `app/src/androidTest` instrumentation tests and `.github/scripts/android-smoke.sh` (install and cold-launch smoke) on a GitHub-hosted API 35 x86_64 AOSP emulator with KVM, covering real `MainActivity` startup and FTS4 search on the platform SQLite; reports, logcat and a screenshot are uploaded as artifacts. You do not need a local emulator unless running `:app:connectedDebugAndroidTest`; it validates AOSP behavior, while ARM64/OEM real-device checks remain a pre-release step.
+A separate `.github/workflows/android-emulator.yml` runs `app/src/androidTest` instrumentation tests and `.github/scripts/android-smoke.sh` (install and cold-launch smoke) on a GitHub-hosted API 35 x86_64 AOSP emulator with KVM, covering real `MainActivity` startup, `ACTION_VIEW` import to reader, Room annotation/bookmark/progress CRUD, backup export/restore, and FTS4 search on the platform SQLite; reports, logcat and a screenshot are uploaded as artifacts. You do not need a local emulator unless running `:app:connectedDebugAndroidTest`; it validates AOSP behavior, while ARM64/OEM real-device checks remain a pre-release step.
+
+`build.yml` builds a debug APK only for PRs; tag pushes (`v*`) or manual dispatches run the signed-release job, which checks the tag against `versionName`, restores the release keystore from GitHub Secrets, and verifies the certificate against `release-cert.sha256`. `main` requires the `verify`, `build` and `emulator` checks and a pull request.
 
 ## Code conventions
 

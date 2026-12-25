@@ -105,20 +105,23 @@ cd flowreader
 
 ### 5.3 CI 门禁
 
-持续集成按以下顺序执行检查，开发环境可逐项执行：
+持续集成在 `main`/`dev` 分支推送与面向 `main` 的 PR 上按以下顺序执行检查，开发环境可逐项执行：
 
 ```bash
 ./gradlew verifyKotlinStyle      # ktlint（:app 模块除外）+ 全仓库空白字符检查
 ./gradlew testDebugUnitTest      # :app / :core / :domain / :feature:reader
 ./gradlew coverageSummary        # 测试广度文件比 ≥ 40%（当前值 100.0%，72/72）
+./gradlew :app:koverVerifyDebug  # 聚合 debug 行覆盖率 ≥ 20%（Kover 0.9.11）
 ./gradlew assembleDebug
-./gradlew verifyRoborazziDebug   # 截图回归测试
-./gradlew performanceBaseline    # APK 体积对比 baseline/apk-size.properties
+./gradlew verifyRoborazziDebug   # 截图回归测试（8 张金样）
+./gradlew performanceBaseline    # APK 体积门禁（超基线 256KB 失败）
 ```
 
-补充要求：`ktlint` 不应用于 `:app` 模块，但全仓库 `.kt` / `.kts` 文件不得包含 Tab 字符或行尾空格；`.editorconfig` 规定 4 空格缩进、LF 换行及 140 字符行宽。`coverageSummary` 检查的是测试文件数量比而非行覆盖率，新增领域模型、ViewModel 或 `:core` 主源文件时，应同步补充测试文件。
+补充要求：`ktlint` 不应用于 `:app` 模块，但全仓库 `.kt` / `.kts` 文件不得包含 Tab 字符或行尾空白；`.editorconfig` 规定 4 空格缩进、LF 换行及 140 字符行宽。`coverageSummary` 检查的是测试文件数量比而非行覆盖率，新增领域模型、ViewModel 或 `:core` 主源文件时，应同步补充测试文件；`:app:koverVerifyDebug` 另行检查 debug 单元测试行覆盖率。`performanceBaseline` 在 APK 体积超出基线 256KB 时令构建失败，只有显式传入 `-PupdatePerformanceBaseline` 才会更新 `baseline/apk-size.properties`。
 
-另有 `.github/workflows/android-emulator.yml` 在 GitHub 托管 runner 的 API 35 x86_64 AOSP 模拟器（KVM 硬件加速）上运行仪器测试与冷启动冒烟：覆盖真实 `MainActivity` 启动、真实 Android 平台 SQLite 上的 FTS4 检索，以及 APK 安装、进程存活、前台 Activity 与崩溃日志检查；测试报告、日志与截图作为 artifact 保存。模拟器验证 AOSP 行为，ARM64 与厂商 ROM 兼容仍建议在真机或云真机发布前验收。
+另有 `.github/workflows/android-emulator.yml` 在 GitHub 托管 runner 的 API 35 x86_64 AOSP 模拟器（KVM 硬件加速）上运行仪器测试与冷启动冒烟：覆盖真实 `MainActivity` 启动、`ACTION_VIEW` 导入并进入阅读器、Room 笔记/书签/进度 CRUD、备份导出恢复、真实 Android 平台 SQLite 上的 FTS4 检索，以及 APK 安装、进程存活、前台 Activity 与崩溃日志检查；测试报告、日志与截图作为 artifact 保存。模拟器验证 AOSP 行为，ARM64 与厂商 ROM 兼容仍建议在真机或云真机发布前验收。
+
+发布流程由 `.github/workflows/build.yml` 负责：PR 只构建 debug APK；`v*` 标签推送或手动触发时才构建正式签名 APK，校验标签与 `versionName` 一致，使用 GitHub Secrets 中的发布密钥库，并用 `release-cert.sha256` 校验证书指纹、在发布附件与正文中提供 APK SHA-256。`main` 分支要求 `verify`、`build`、`emulator` 检查通过并经 PR 合入。
 
 ## 六、工程架构
 
@@ -163,7 +166,7 @@ cd flowreader
 - 不进行 DRM 破解，含 DRM 保护的文件整体拒绝，不执行部分解码。
 - ContentProvider 仅只读暴露书籍元数据及阅读进度，不暴露文件路径和正文内容；写入请求一律拒绝。自 v56.6.2 起，调用方须声明自定义权限并经用户运行时授权后方可读取。
 - FileProvider 仅授权 `share_cards/` 子目录。应用不含 WebView；FTS 查询经 `CjkTokenizer.fold()` 折叠作结构性转义，`LIKE` 通配符经 `SqlLike.escape()` 转义，HTML/Markdown 导出亦进行转义处理。
-- Release 构建优先使用独立正式密钥签名，密钥库及密码不得进入版本控制；未配置密钥库时回退至 debug 签名，以确保 CI 和新克隆可构建。
+- Release 构建优先使用独立正式密钥签名，密钥库及密码不得进入版本控制；发布工作流从 GitHub Secrets 临时还原密钥库并以 `release-cert.sha256` 校验证书指纹；未配置密钥库的本地/新克隆构建回退至 debug 签名，以确保 CI 仍可构建。
 
 ## 八、当前版本与历史入口
 

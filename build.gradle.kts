@@ -4,6 +4,7 @@ plugins {
     id("com.android.library") version "8.6.0" apply false
     id("org.jetbrains.kotlin.android") version "2.1.0" apply false
     id("org.jetbrains.kotlin.plugin.compose") version "2.1.0" apply false
+    id("org.jetbrains.kotlinx.kover") version "0.9.11" apply false
     id("com.google.dagger.hilt.android") version "2.55" apply false
     id("com.google.devtools.ksp") version "2.1.0-1.0.29" apply false
     id("org.jlleitschuh.gradle.ktlint") version "12.1.2" apply false
@@ -40,32 +41,53 @@ tasks.register("verifyKotlinStyle") {
 
 tasks.register("performanceBaseline") {
     group = "verification"
-    description = "Reports APK sizes against the stored baseline"
+    description = "Verifies APK sizes against baseline/apk-size.properties; pass -PupdatePerformanceBaseline to accept new sizes"
     dependsOn(":app:assembleDebug", ":app:assembleRelease")
     doLast {
         val sizes = mapOf(
             "debug" to file("app/build/outputs/apk/debug/app-debug.apk"),
             "release" to file("app/build/outputs/apk/release/app-release.apk")
-        ).mapValues { (_, f) -> if (f.exists()) f.length() / 1024 else 0L }
+        ).mapValues { (_, f) ->
+            if (!f.exists()) {
+                throw GradleException("Expected APK is missing: ${f.path}")
+            }
+            f.length() / 1024
+        }
 
         println("APK size baseline: debug=${sizes["debug"]}KB release=${sizes["release"]}KB")
 
         val baselineFile = file("baseline/apk-size.properties")
+        val update = project.hasProperty("updatePerformanceBaseline")
+        val toleranceKb = 256L
         val baseline = java.util.Properties().apply {
             if (baselineFile.exists()) load(baselineFile.inputStream())
         }
+        val failures = mutableListOf<String>()
         sizes.forEach { (name, kb) ->
             val previous = baseline.getProperty("$name.kb")?.toLongOrNull()
-            if (previous != null && kb > previous) {
-                println("PERF-WARNING: $name APK grew ${previous}KB -> ${kb}KB (${kb - previous}KB)")
+            when {
+                previous == null -> failures += "$name APK has no baseline entry (run with -PupdatePerformanceBaseline to record ${kb}KB)"
+                kb > previous + toleranceKb ->
+                    failures += "$name APK grew ${previous}KB -> ${kb}KB (+${kb - previous}KB, tolerance ${toleranceKb}KB)"
+                kb > previous -> println("note: $name APK grew ${previous}KB -> ${kb}KB (within ${toleranceKb}KB tolerance)")
+                kb < previous -> println("note: $name APK shrank ${previous}KB -> ${kb}KB")
             }
         }
-        baselineFile.parentFile.mkdirs()
-        baselineFile.outputStream().use { out ->
-            java.util.Properties().apply {
-                sizes.forEach { (name, kb) -> setProperty("$name.kb", kb.toString()) }
-                store(out, "FlowReader APK size baseline (updated by ./gradlew performanceBaseline)")
+
+        if (update) {
+            baselineFile.parentFile.mkdirs()
+            baselineFile.outputStream().use { out ->
+                java.util.Properties().apply {
+                    sizes.forEach { (name, kb) -> setProperty("$name.kb", kb.toString()) }
+                    store(out, "FlowReader APK size baseline (update with ./gradlew performanceBaseline -PupdatePerformanceBaseline)")
+                }
             }
+            println("Updated APK size baseline: ${baselineFile.path}")
+        } else if (failures.isNotEmpty()) {
+            throw GradleException(
+                failures.joinToString("\n") +
+                    "\nIf the growth is intentional, run ./gradlew clean performanceBaseline -PupdatePerformanceBaseline and commit baseline/apk-size.properties."
+            )
         }
     }
 }
