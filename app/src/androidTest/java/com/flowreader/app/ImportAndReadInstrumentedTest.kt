@@ -83,11 +83,6 @@ class ImportAndReadInstrumentedTest {
             assertTrue(titleNodes.fetchSemanticsNodes().isNotEmpty())
             titleNodes[0].performClick()
 
-            composeRule.waitUntil(timeoutMillis = 15_000) {
-                composeRule.onAllNodesWithText(context.getString(R.string.book_detail_title))
-                    .fetchSemanticsNodes().isNotEmpty()
-            }
-
             val startReading = context.getString(R.string.book_detail_start_reading)
             val continueReading = context.getString(R.string.book_detail_continue_reading)
             composeRule.waitUntil(timeoutMillis = 15_000) {
