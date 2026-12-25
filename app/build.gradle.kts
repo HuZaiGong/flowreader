@@ -6,6 +6,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.dagger.hilt.android")
     id("com.google.devtools.ksp")
+    id("org.jetbrains.kotlinx.kover")
     id("io.github.takahirom.roborazzi") version "1.40.0"
 }
 
@@ -183,8 +184,54 @@ dependencies {
     testImplementation("org.xerial:sqlite-jdbc:3.41.2.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
+    androidTestImplementation("androidx.core:core-ktx:1.13.1")
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+
+    kover(project(":core"))
+    kover(project(":data"))
+    kover(project(":domain"))
+    kover(project(":feature:library"))
+    kover(project(":feature:reader"))
+}
+
+kover {
+    reports {
+        filters.excludes {
+            androidGeneratedClasses()
+            classes(
+                "*_Factory",
+                "*_HiltModules*",
+                "*_HiltComponents*",
+                "Hilt_*",
+                "dagger.hilt.*",
+                "hilt_aggregated_deps.*",
+                "*.ComposableSingletons*",
+                "*.ui.tooling.*"
+            )
+        }
+        variant("debug") {
+            log {
+                onCheck = false
+                format = "Line coverage: <value>%"
+                coverageUnits = kotlinx.kover.gradle.plugin.dsl.CoverageUnit.LINE
+                aggregationForGroup = kotlinx.kover.gradle.plugin.dsl.AggregationType.COVERED_PERCENTAGE
+            }
+            xml {
+                onCheck = false
+                xmlFile = layout.buildDirectory.file("reports/kover/report.xml")
+            }
+            html {
+                onCheck = false
+                htmlDir = layout.buildDirectory.dir("reports/kover/html")
+            }
+            verify {
+                rule {
+                    minBound(20)
+                }
+            }
+        }
+    }
 }

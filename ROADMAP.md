@@ -75,8 +75,8 @@ v56.6.3 对全项目搜索路径实施整体整改，根因是 FTS5 默认 `unic
 ### 流程债
 
 - **v56.5.0 曾漏记 CHANGELOG**：两个 `wip` 提交完成了阅读器入口本地化、6 套新色板和阅读背景图。现已补入 `CHANGELOG.md`，发布规则仍要求每个版本保留一条条目。
-- **v56.6.3 两个仓库测试类曾缺 Robolectric 桩**：`BookRepositoryImplTest` 与 `SearchRepositoryImplTest` 触达 `android.util.Log` 失败路径，纯 JVM 下报 `Method w/e in android.util.Log not mocked`；现已为两测试类启用 `RobolectricTestRunner` 并配置 SDK 34。发布前六道门禁仍须在本地实跑。
-- **CI 只在 `main` 上跑**（`.github/workflows/ci.yml` 的 `push` / `pull_request` 都只监听 `main`），所以推到 `dev` 的提交没有任何远端验证，六道门禁必须在本地实跑。
+- **v56.6.3 两个仓库测试类曾缺 Robolectric 桩**：`BookRepositoryImplTest` 与 `SearchRepositoryImplTest` 触达 `android.util.Log` 失败路径，纯 JVM 下报 `Method w/e in android.util.Log not mocked`；现已为两测试类启用 `RobolectricTestRunner` 并配置 SDK 34。发布前七道门禁仍须在本地实跑。
+- **CI 现已覆盖 `dev` 与 `main`**：`.github/workflows/ci.yml` 在 `main`/`dev` push 与面向 `main` 的 PR 上运行，新增 `:app:koverVerifyDebug` 行覆盖率门禁；`performanceBaseline` 改为超基线 256KB 即失败且仅在 `-PupdatePerformanceBaseline` 时重写基线；`.github/workflows/build.yml` 对 PR 只构建 debug APK，正式签名发布仅在 `v*` 标签或手动触发时运行并校验 `release-cert.sha256`；`main` 已由 ruleset 要求 `verify`/`build`/`emulator` 检查与 PR 合入。
 - **中英文 agent 文档需要持续同步**：`CLAUDE.md` / `CLAUDE_CN.md` 互为镜像，英文版为事实基准；`AGENTS.md`（中文官场官话版）为结构与行为陷阱之权威，`AGENTS_CN.md` 为常规中文对照。技术事实变动须在同一提交同步对应镜像；若无法维护镜像，应删除镜像而不是保留过期版本。
 
 ---
@@ -185,8 +185,8 @@ v56.6.3 对全项目搜索路径实施整体整改，根因是 FTS5 默认 `unic
 - [x] **TalkBack 全链路走查**：漫画页逐页朗读、阅读器正文提供「切换控制栏」自定义操作；全量检查图标/按钮 contentDescription
 - [x] **仿真翻页评估**：评估文档 `docs/page_turn_evaluation.md`——结论：拟物动画与离线性能、内容重分页、无障碍冲突，不恢复 UI 入口；保留 PAGED 横滑
 - [x] **ContentProvider 支持**：`content://com.flowreader.app.provider` 只读暴露书籍与进度（元数据，无文件路径/正文），写操作拒绝；路径路由纯函数单测
-- [x] **截图测试接入 CI**：Roborazzi 1.40 + Robolectric JVM 视觉回归（两张金样：书架浅色、骨架深色），`recordRoborazziDebug` 记录 / `verifyRoborazziDebug` 门禁，不进 APK
-- [x] **性能基线**：`performanceBaseline` 任务输出 debug/release APK 体积并与基线对比（debug 27.5MB / release 10.8MB），CI 汇总到 step summary
+- [x] **截图测试接入 CI**：Roborazzi 1.40 + Robolectric JVM 视觉回归（8 张金样：原有书架浅色、骨架深色两张组件金样，另加 `AppShellScreenshotTest` 的浅/深色外壳、2 倍字体、RTL、设置页与平板导航栏），`recordRoborazziDebug` 记录 / `verifyRoborazziDebug` 门禁，不进 APK
+- [x] **性能基线**：`performanceBaseline` 任务输出 debug/release APK 体积并与基线对比（当前基线 debug 27810KB / release 11118KB），超基线 256KB 即失败，仅 `-PupdatePerformanceBaseline` 更新基线，CI 汇总到 step summary
 - [x] **本地化扩展**：新增法语/德语/西班牙语/葡萄牙语/俄语完整翻译（169 键，含 v55 新功能），应用内语言选择器同步扩展
 
 ### v56.1 — v56.8 补丁线（无新功能规划，按需发布）
@@ -239,12 +239,12 @@ v56.0 之后没有再排新功能，实际发生的都是审计、修复和一�
 
 ### 发布标准
 
-1. 六道门禁按 CI 的顺序**实跑**通过：`verifyKotlinStyle` → `testDebugUnitTest` → `coverageSummary` → `assembleDebug` → `verifyRoborazziDebug` → `performanceBaseline`。UP-TO-DATE 不算跑过，必要时用 `--rerun-tasks`
+1. 七道门禁按 CI 的顺序**实跑**通过：`verifyKotlinStyle` → `testDebugUnitTest` → `coverageSummary` → `:app:koverVerifyDebug` → `assembleDebug` → `verifyRoborazziDebug` → `performanceBaseline`。UP-TO-DATE 不算跑过，必要时用 `--rerun-tasks`
 2. 核心功能冒烟测试通过（打开书籍 → 翻页 → 搜索 → 统计 → 转盘）
 3. 无新增 `!!` 操作符和未处理的 `try-catch`
 4. CHANGELOG.md 已更新（每个版本一条）
 5. `versionCode` / `versionName` 与 CHANGELOG 最新条目一致
-6. CI 只在 `main` 上触发，因此 `dev` 上的提交没有远端验证 —— 第 1 条必须在本地完成
+6. CI 在 `main`/`dev` push 与面向 `main` 的 PR 上触发；`main` 受 ruleset 保护，需经 PR 并等待 `verify`、`build`、`emulator` 检查通过后方可合入
 
 ---
 
