@@ -62,9 +62,14 @@ class ImportAndReadInstrumentedTest {
             "com.flowreader.app.fileprovider",
             importedFile
         )
+        // MainActivity clears intent.data after consuming it (to avoid double imports on
+        // configuration change), so deliver the URI through EXTRA_STREAM. ActivityScenario
+        // matches lifecycle events with Intent.filterEquals, which compares data but ignores
+        // extras, so EXTRA_STREAM keeps the launch intent stable across onCreate.
         val intent = Intent(context, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
-            setDataAndType(uri, "text/plain")
+            type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
 
