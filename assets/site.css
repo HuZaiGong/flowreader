@@ -1988,6 +1988,25 @@ html[lang="en"] .hero h1 {
   line-height: 1.45;
 }
 
+.upgrade-note {
+  max-width: 520px;
+  margin: 20px 0 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: rgba(42, 16, 8, 0.18);
+  color: var(--ink-2);
+  font-size: 0.83rem;
+  line-height: 1.62;
+}
+
+.upgrade-note strong {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .sha-box {
   margin-top: 20px;
 }
