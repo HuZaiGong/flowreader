@@ -1,1182 +1,688 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FlowReader 心流阅读 — 离线优先的 Android 电子书阅读器</title>
-    <meta name="description" content="FlowReader：离线优先的 Android 电子书阅读器。没有账号，没有云同步，没有遥测。支持 EPUB / TXT / PDF / Markdown / FB2 / MOBI / 漫画。GPL-3.0 开源。">
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%236366f1'/%3E%3Cpath d='M14 16h10a6 6 0 0 1 6 6v26a4.5 4.5 0 0 0-4.5-4.5H14zM50 16H40a6 6 0 0 0-6 6v26a4.5 4.5 0 0 1 4.5-4.5H50z' fill='white'/%3E%3C/svg%3E">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+SC:wght@300;400;500;600;700;900&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --primary: #6366f1;
-            --primary-dark: #4f46e5;
-            --primary-light: #818cf8;
-            --bg-deep: #0f172a;
-            --bg-dark: #1e293b;
-            --bg-card: #1e293b;
-            --text-primary: #f8fafc;
-            --text-secondary: #94a3b8;
-            --text-muted: #64748b;
-            --border: #334155;
-            --gradient-1: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #d946ef 100%);
-            --gradient-2: linear-gradient(135deg, #0ea5e9 0%, #6366f1 100%);
-            --glass-bg: rgba(30, 41, 59, 0.7);
-            --glass-border: rgba(255, 255, 255, 0.08);
-        }
-
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-
-        html { scroll-behavior: smooth; }
-
-        body {
-            font-family: 'Noto Sans SC', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            background: var(--bg-deep);
-            color: var(--text-primary);
-            line-height: 1.7;
-            overflow-x: hidden;
-        }
-
-        /* ===== 导航 ===== */
-        .navbar {
-            position: fixed;
-            top: 0; left: 0; right: 0;
-            z-index: 1000;
-            padding: 1rem 2rem;
-            transition: all 0.4s ease;
-        }
-
-        .navbar.scrolled {
-            background: rgba(15, 23, 42, 0.9);
-            backdrop-filter: blur(20px);
-            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.3);
-        }
-
-        .navbar-inner {
-            max-width: 1280px;
-            margin: 0 auto;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        .logo {
-            display: flex;
-            align-items: center;
-            gap: 0.6rem;
-            font-size: 1.4rem;
-            font-weight: 800;
-            background: var(--gradient-1);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-        }
-
-        .logo-icon {
-            width: 36px;
-            height: 36px;
-            background: var(--gradient-1);
-            border-radius: 10px;
-            display: grid;
-            place-items: center;
-            -webkit-text-fill-color: white;
-        }
-
-        .logo-icon svg { width: 20px; height: 20px; }
-
-        .nav-right { display: flex; align-items: center; gap: 1.5rem; }
-
-        .nav-links {
-            display: flex;
-            gap: 1.8rem;
-            list-style: none;
-        }
-
-        .nav-links a {
-            color: var(--text-secondary);
-            text-decoration: none;
-            font-size: 0.9rem;
-            font-weight: 500;
-            transition: color 0.3s;
-            position: relative;
-        }
-
-        .nav-links a::after {
-            content: '';
-            position: absolute;
-            bottom: -4px; left: 0;
-            width: 0; height: 2px;
-            background: var(--gradient-1);
-            transition: width 0.3s;
-        }
-
-        .nav-links a:hover { color: var(--text-primary); }
-        .nav-links a:hover::after { width: 100%; }
-
-        .lang-btn {
-            background: var(--glass-bg);
-            border: 1px solid var(--glass-border);
-            color: var(--text-primary);
-            border-radius: 100px;
-            padding: 0.35rem 0.9rem;
-            font-size: 0.8rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.3s;
-            font-family: inherit;
-        }
-
-        .lang-btn:hover { background: rgba(255, 255, 255, 0.12); }
-
-        .github-icon-link {
-            color: var(--text-secondary);
-            display: grid;
-            place-items: center;
-            transition: color 0.3s;
-        }
-
-        .github-icon-link:hover { color: var(--text-primary); }
-
-        .mobile-menu-btn {
-            display: none;
-            background: none;
-            border: none;
-            color: var(--text-primary);
-            cursor: pointer;
-        }
-
-        /* ===== Hero ===== */
-        .hero {
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            position: relative;
-            padding: 7rem 2rem 4rem;
-            overflow: hidden;
-        }
-
-        .hero-bg { position: absolute; inset: 0; z-index: 0; }
-
-        .hero-orb {
-            position: absolute;
-            border-radius: 50%;
-            filter: blur(80px);
-            opacity: 0.4;
-            animation: float 8s ease-in-out infinite;
-        }
-
-        .hero-orb:nth-child(1) { width: 500px; height: 500px; background: #6366f1; top: -100px; left: -100px; }
-        .hero-orb:nth-child(2) { width: 400px; height: 400px; background: #d946ef; bottom: -150px; right: -100px; animation-delay: 2s; }
-        .hero-orb:nth-child(3) { width: 300px; height: 300px; background: #0ea5e9; top: 50%; left: 50%; animation-delay: 4s; }
-
-        @keyframes float {
-            0%, 100% { transform: translate(0, 0) scale(1); }
-            33% { transform: translate(30px, -30px) scale(1.05); }
-            66% { transform: translate(-20px, 20px) scale(0.95); }
-        }
-
-        .hero-content {
-            position: relative;
-            z-index: 1;
-            text-align: center;
-            max-width: 860px;
-        }
-
-        .hero-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-            padding: 0.5rem 1rem;
-            background: var(--glass-bg);
-            border: 1px solid var(--glass-border);
-            border-radius: 100px;
-            font-size: 0.85rem;
-            color: var(--primary-light);
-            margin-bottom: 2rem;
-            backdrop-filter: blur(10px);
-        }
-
-        .hero-badge::before {
-            content: '';
-            width: 8px; height: 8px;
-            background: #22c55e;
-            border-radius: 50%;
-            animation: pulse 2s infinite;
-        }
-
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
-        }
-
-        .hero h1 {
-            font-size: clamp(2.5rem, 6vw, 4.2rem);
-            font-weight: 900;
-            line-height: 1.15;
-            margin-bottom: 1.5rem;
-        }
-
-        .hero h1 .grad {
-            background: var(--gradient-1);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-        }
-
-        .hero-desc {
-            font-size: 1.15rem;
-            color: var(--text-secondary);
-            max-width: 640px;
-            margin: 0 auto 2.5rem;
-        }
-
-        .hero-stats {
-            display: flex;
-            justify-content: center;
-            flex-wrap: wrap;
-            gap: 3rem;
-            margin-bottom: 2.5rem;
-        }
-
-        .stat-value {
-            font-size: 2rem;
-            font-weight: 800;
-            background: var(--gradient-1);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-        }
-
-        .stat-label {
-            font-size: 0.8rem;
-            color: var(--text-muted);
-            letter-spacing: 0.05em;
-        }
-
-        .hero-buttons {
-            display: flex;
-            gap: 1rem;
-            justify-content: center;
-            flex-wrap: wrap;
-        }
-
-        .btn {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-            padding: 0.9rem 2rem;
-            border-radius: 12px;
-            font-size: 0.95rem;
-            font-weight: 600;
-            text-decoration: none;
-            transition: all 0.3s ease;
-            cursor: pointer;
-            border: none;
-        }
-
-        .btn-primary {
-            background: var(--gradient-1);
-            color: white;
-            box-shadow: 0 4px 20px rgba(99, 102, 241, 0.4);
-        }
-
-        .btn-primary:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 30px rgba(99, 102, 241, 0.6);
-        }
-
-        .btn-secondary {
-            background: var(--glass-bg);
-            color: var(--text-primary);
-            border: 1px solid var(--glass-border);
-            backdrop-filter: blur(10px);
-        }
-
-        .btn-secondary:hover { background: rgba(255, 255, 255, 0.1); }
-
-        /* ===== 通用区域 ===== */
-        .section { padding: 6rem 2rem; position: relative; }
-
-        .container { max-width: 1200px; margin: 0 auto; }
-
-        .section-header { text-align: center; margin-bottom: 4rem; }
-
-        .section-tag {
-            display: inline-block;
-            padding: 0.4rem 1rem;
-            background: rgba(99, 102, 241, 0.15);
-            border: 1px solid rgba(99, 102, 241, 0.3);
-            border-radius: 100px;
-            font-size: 0.85rem;
-            color: var(--primary-light);
-            margin-bottom: 1rem;
-        }
-
-        .section-title {
-            font-size: clamp(1.8rem, 4vw, 2.8rem);
-            font-weight: 800;
-            margin-bottom: 1rem;
-            line-height: 1.25;
-        }
-
-        .section-desc {
-            color: var(--text-secondary);
-            max-width: 640px;
-            margin: 0 auto;
-            font-size: 1.05rem;
-        }
-
-        /* ===== 卡片网格 ===== */
-        .features-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-            gap: 1.5rem;
-        }
-
-        .feature-card {
-            background: var(--bg-card);
-            border: 1px solid var(--border);
-            border-radius: 20px;
-            padding: 2rem;
-            transition: all 0.4s ease;
-            position: relative;
-            overflow: hidden;
-        }
-
-        .feature-card::before {
-            content: '';
-            position: absolute;
-            top: 0; left: 0; right: 0;
-            height: 3px;
-            background: var(--gradient-1);
-            transform: scaleX(0);
-            transition: transform 0.4s;
-        }
-
-        .feature-card:hover {
-            transform: translateY(-5px);
-            border-color: rgba(99, 102, 241, 0.5);
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
-        }
-
-        .feature-card:hover::before { transform: scaleX(1); }
-
-        .feature-icon {
-            width: 56px;
-            height: 56px;
-            background: var(--gradient-1);
-            border-radius: 16px;
-            display: grid;
-            place-items: center;
-            margin-bottom: 1.5rem;
-        }
-
-        .feature-icon svg { width: 28px; height: 28px; color: white; }
-
-        .feature-card h3 { font-size: 1.15rem; margin-bottom: 0.75rem; font-weight: 700; }
-
-        .feature-card p { color: var(--text-secondary); font-size: 0.95rem; }
-
-        /* ===== 格式区 ===== */
-        .format-chips {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-            gap: 0.8rem;
-            margin-bottom: 2.5rem;
-        }
-
-        .format-chip {
-            padding: 0.7rem 1.4rem;
-            background: var(--bg-card);
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            font-weight: 700;
-            font-size: 1rem;
-            letter-spacing: 0.02em;
-            transition: all 0.3s;
-        }
-
-        .format-chip:hover {
-            border-color: var(--primary);
-            transform: translateY(-3px);
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
-        }
-
-        .format-note {
-            max-width: 760px;
-            margin: 0 auto;
-            text-align: center;
-            color: var(--text-muted);
-            font-size: 0.92rem;
-            padding: 1.2rem 1.5rem;
-            background: rgba(99, 102, 241, 0.06);
-            border: 1px dashed rgba(99, 102, 241, 0.3);
-            border-radius: 16px;
-        }
-
-        /* ===== 技术栈 ===== */
-        .tech-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-            gap: 1.5rem;
-        }
-
-        .tech-item {
-            background: var(--bg-card);
-            border: 1px solid var(--border);
-            border-radius: 16px;
-            padding: 1.5rem;
-            display: flex;
-            align-items: center;
-            gap: 1rem;
-            transition: all 0.3s;
-        }
-
-        .tech-item:hover { border-color: var(--primary); transform: translateX(5px); }
-
-        .tech-icon {
-            width: 48px;
-            height: 48px;
-            background: var(--gradient-2);
-            border-radius: 12px;
-            display: grid;
-            place-items: center;
-            font-size: 1.2rem;
-            flex-shrink: 0;
-        }
-
-        .tech-info h4 { font-size: 0.98rem; margin-bottom: 0.2rem; }
-
-        .tech-info p { font-size: 0.85rem; color: var(--text-muted); }
-
-        /* ===== 社区 ===== */
-        .community-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-            gap: 1.2rem;
-        }
-
-        .community-link {
-            display: flex;
-            align-items: center;
-            gap: 1rem;
-            padding: 1.2rem 1.5rem;
-            background: var(--bg-card);
-            border: 1px solid var(--border);
-            border-radius: 16px;
-            text-decoration: none;
-            color: var(--text-primary);
-            transition: all 0.3s;
-        }
-
-        .community-link:hover { border-color: var(--primary); transform: translateX(5px); }
-
-        .community-link-icon {
-            width: 44px;
-            height: 44px;
-            background: var(--gradient-1);
-            border-radius: 12px;
-            display: grid;
-            place-items: center;
-            flex-shrink: 0;
-        }
-
-        .community-link-icon svg { width: 20px; height: 20px; color: white; }
-
-        .community-link-title { font-weight: 600; font-size: 0.98rem; }
-
-        .community-link-desc { font-size: 0.85rem; color: var(--text-muted); }
-
-        /* ===== 页脚 ===== */
-        .footer {
-            padding: 3rem 2rem;
-            text-align: center;
-            border-top: 1px solid var(--border);
-        }
-
-        .footer-text { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 0.3rem; }
-
-        /* ===== 响应式 ===== */
-        @media (max-width: 860px) {
-            .nav-links {
-                display: none;
-                position: absolute;
-                top: calc(100% + 0.5rem);
-                left: 1rem;
-                right: 1rem;
-                flex-direction: column;
-                gap: 0;
-                background: rgba(15, 23, 42, 0.97);
-                border: 1px solid var(--border);
-                border-radius: 16px;
-                overflow: hidden;
-            }
-
-            .nav-links.open { display: flex; }
-
-            .nav-links li { border-bottom: 1px solid var(--border); }
-            .nav-links li:last-child { border-bottom: none; }
-
-            .nav-links a {
-                display: block;
-                padding: 0.9rem 1.4rem;
-            }
-
-            .nav-links a::after { display: none; }
-
-            .mobile-menu-btn { display: block; }
-
-            .navbar { background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(20px); }
-
-            .hero-stats { gap: 1.6rem; }
-
-            .section { padding: 4rem 1.5rem; }
-        }
-
-        /* ===== 滚动动画 ===== */
-        .reveal {
-            opacity: 0;
-            transform: translateY(30px);
-            transition: all 0.6s ease;
-        }
-
-        .reveal.active {
-            opacity: 1;
-            transform: translateY(0);
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>FlowReader 心流阅读 — 离线优先的 Android 电子书阅读器</title>
+  <meta id="metaDescription" name="description" content="FlowReader 心流阅读是一款离线优先的 Android 电子书阅读器：没有账号、云同步或遥测，18 套阅读色板、FTS4 中文全文搜索与 9 种界面语言，全部在本机完成。下载 v56.8 APK。">
+  <meta name="theme-color" content="#f4efe4">
+  <link rel="canonical" href="https://www.yuno.work.gd/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://www.yuno.work.gd/">
+  <meta id="ogTitle" property="og:title" content="FlowReader 心流阅读 — 离线优先的 Android 电子书阅读器">
+  <meta id="ogDescription" property="og:description" content="没有账号，没有云同步，没有遥测。18 套 WCAG AA 阅读色板、FTS4 中文全文搜索、9 种界面语言。GPL-3.0 开源。">
+  <meta name="twitter:card" content="summary">
+  <link rel="preload" href="assets/fonts/familjen-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/site.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231a1712'/%3E%3Cg fill='%23f4efe4' transform='translate(16 16) scale(.296)'%3E%3Cpath d='M54 18c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8s8-3.6 8-8V26c0-4.4-3.6-8-8-8z'/%3E%3Cpath d='M20 24v56c0 4.4 3.6 8 8 8h28V16H28c-4.4 0-8 3.6-8 8z'/%3E%3Cpath d='M80 16v64H52V16h28zm-24 0v64h-4V16h4z'/%3E%3C/g%3E%3C/svg%3E">
 </head>
 <body>
-    <!-- ===== 导航 ===== -->
-    <nav class="navbar" id="navbar">
-        <div class="navbar-inner">
-            <div class="logo">
-                <div class="logo-icon">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
-                        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
-                    </svg>
-                </div>
-                FlowReader
+  <a class="skip-link" href="#main" data-en="Skip to content">跳到主要内容</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top" aria-label="FlowReader 心流阅读 · 返回顶部" data-en-aria-label="FlowReader · back to top">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="30 30 48 48" focusable="false"><g transform="translate(27 27) scale(.5)" fill="currentColor"><path d="M54,18c-4.42,0-8,3.58-8,8v56c0,4.42,3.58,8,8,8s8-3.58,8-8V26c0-4.42-3.58-8-8-8z"/><path d="M20,24v56c0,4.42,3.58,8,8,8h28V16H28c-4.42,0-8,3.58-8,8z"/><path d="M80,16v64h-28V16h28zM56,16v64h-4V16h4z"/></g></svg>
+        </span>
+        <span>FlowReader</span>
+        <span class="brand-cn">心流阅读</span>
+      </a>
+
+      <nav class="nav-links" aria-label="主导航" data-en-aria-label="Main navigation">
+        <a href="#privacy" data-en="Privacy">隐私</a>
+        <a href="#reader" data-en="Reading">阅读</a>
+        <a href="#search" data-en="Search">搜索</a>
+        <a href="#formats" data-en="Formats">格式</a>
+        <a href="#engineering" data-en="Engineering">工程</a>
+      </nav>
+
+      <div class="header-actions">
+        <button class="lang-btn" id="langBtn" type="button" aria-label="切换为英文" data-en-aria-label="Switch to Chinese">EN</button>
+        <a class="header-cta" href="#download" data-en="Download">下载</a>
+        <button class="menu-toggle" id="menuToggle" type="button" aria-label="打开导航菜单" data-en-aria-label="Open menu" aria-expanded="false" aria-controls="mobileMenu">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="mobile-menu" id="mobileMenu">
+      <nav class="wrap" aria-label="移动端导航" data-en-aria-label="Mobile navigation">
+        <a href="#privacy" data-en="Privacy">隐私</a>
+        <a href="#reader" data-en="Reading">阅读</a>
+        <a href="#search" data-en="Search">搜索</a>
+        <a href="#formats" data-en="Formats">格式</a>
+        <a href="#engineering" data-en="Engineering">工程</a>
+        <a href="#download" data-en="Download APK">下载 APK</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="section hero" id="top" aria-labelledby="heroTitle">
+      <div class="wrap">
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <h1 id="heroTitle" data-en-html="Keep every book.<br>Keep your <span class='mark'>flow</span>.">书留在本机。<br>阅读回到<span class="mark">心流</span>。</h1>
+            <p class="hero-lead" data-en="FlowReader is an offline-first Android ebook reader. No account, no cloud sync, no telemetry: eighteen reading palettes, Chinese full-text search and nine interface languages all work on the device.">FlowReader 心流阅读是一款离线优先的 Android 电子书阅读器。没有账号、云同步或遥测；18 套阅读色板、中文全文搜索与 9 种界面语言，都在本机完成。</p>
+            <div class="hero-actions">
+              <a class="btn btn--primary" href="#download">
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16"/></svg>
+                <span data-en="Download APK">下载 APK</span>
+              </a>
+              <a class="btn btn--secondary" href="https://github.com/HuZaiGong/flowreader" target="_blank" rel="noopener noreferrer" data-en="View source">查看源码</a>
             </div>
-            <div class="nav-right">
-                <ul class="nav-links" id="navLinks">
-                    <li><a href="#privacy" data-i18n="nav.privacy">隐私优先</a></li>
-                    <li><a href="#formats" data-i18n="nav.formats">支持格式</a></li>
-                    <li><a href="#features" data-i18n="nav.features">核心功能</a></li>
-                    <li><a href="#tech" data-i18n="nav.tech">技术栈</a></li>
-                    <li><a href="#community" data-i18n="nav.community">社区</a></li>
-                </ul>
-                <button class="lang-btn" id="langBtn" type="button">EN</button>
-                <a class="github-icon-link" href="https://github.com/HuZaiGong/flowreader" target="_blank" rel="noopener" aria-label="GitHub">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V19"/>
-                    </svg>
-                </a>
-                <button class="mobile-menu-btn" id="menuBtn" type="button" aria-label="Menu">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                        <line x1="3" y1="6" x2="21" y2="6"/>
-                        <line x1="3" y1="12" x2="21" y2="12"/>
-                        <line x1="3" y1="18" x2="21" y2="18"/>
-                    </svg>
+            <p class="hero-meta" data-en="v56.8 · Android 8.0+ · 10.86 MiB · GPL-3.0 · Released 2026-12-20">v56.8 · Android 8.0+ · 10.86 MiB · GPL-3.0 · 2026-12-20 发布</p>
+          </div>
+
+          <div class="reader-demo" id="readerDemo">
+            <div class="device">
+              <div class="device-screen" id="deviceScreen">
+                <div class="status-bar" aria-hidden="true">
+                  <span>21:08</span>
+                  <span class="status-icons">
+                    <svg viewBox="0 0 18 12" focusable="false"><g fill="currentColor"><rect x="0" y="7" width="3" height="5" rx=".6"/><rect x="5" y="5" width="3" height="7" rx=".6"/><rect x="10" y="2.5" width="3" height="9.5" rx=".6"/><rect x="15" y="0" width="3" height="12" rx=".6"/></g></svg>
+                    <svg viewBox="0 0 24 12" width="22" height="11" focusable="false"><rect x="1" y="1" width="19" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="3" y="3" width="13" height="6" rx="1" fill="currentColor"/><path d="M22 4v4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+                  </span>
+                </div>
+                <div class="reader-bar" aria-hidden="true">
+                  <span class="reader-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+                  </span>
+                  <div class="reader-title">
+                    <strong data-en="Flow">心流</strong>
+                    <span id="readerChapter" data-en="Ch. 2 · The doorway of attention">第二章 · 注意力的入口</span>
+                  </div>
+                  <span class="reader-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h9"/></svg>
+                  </span>
+                </div>
+                <div class="reader-body" id="readerBody" tabindex="0" aria-label="阅读演示正文" data-en-aria-label="Reading demo text">
+                  <p class="reader-chapter-title" data-en="Chapter 2 · The doorway of attention">第二章 · 注意力的入口</p>
+                  <p data-en-html="We think joy comes from results: a finished project, a destination reached, a moment of approval. Yet what truly absorbs us is often the process itself — <mark class='reader-mark'>attention gathers and time loses its scale</mark>, and the task at hand merges with the self.">我们以为快乐来自结果：完成的项目、抵达的终点、被认可的瞬间。可真正让人投入的，往往是过程本身——<mark class="reader-mark">注意力收拢，时间失去刻度</mark>，手边的事与此刻的自己合而为一。</p>
+                  <p data-en="Reading is no different. When the page grows quiet — no notifications, no feed, no next step — a book finally begins.">阅读也是如此。当纸面安静下来，没有通知、没有推荐流、没有“下一步”，一本书才真正开始。</p>
+                  <p data-en="Offline-first simply hands that quiet back to reading: the book in your hand, the progress on your device, the attention your own.">而离线优先，只是把这份安静还给阅读：书在手里，进度在手里，注意力也在手里。</p>
+                </div>
+                <div class="reader-bottom" aria-hidden="true">
+                  <div class="progress-track"><div class="progress-fill"></div></div>
+                  <div class="reader-foot"><span>42%</span><span data-en="Chapter 2 · 12 total">第 2 章 · 共 12 章</span></div>
+                </div>
+              </div>
+            </div>
+
+            <form class="demo-controls" novalidate>
+              <div class="control-head">
+                <span class="control-label" id="paletteLabel" data-en="Reading palette">阅读色板</span>
+                <span class="control-value" id="heroPaletteName">米黄</span>
+              </div>
+              <div class="palette-dots" id="heroPaletteDots" role="group" aria-labelledby="paletteLabel"></div>
+              <div class="range-grid">
+                <div class="range-control">
+                  <label for="fontRange" data-en="Size">字号</label>
+                  <input id="fontRange" type="range" min="12" max="32" step="1" value="20">
+                  <output id="fontOut" for="fontRange">20sp</output>
+                </div>
+                <div class="range-control">
+                  <label for="lineRange" data-en="Leading">行距</label>
+                  <input id="lineRange" type="range" min="10" max="25" step="1" value="18">
+                  <output id="lineOut" for="lineRange">1.8×</output>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div class="ledger" aria-label="项目概览" data-en-aria-label="Project at a glance">
+          <div class="ledger-item"><strong>18</strong><span data-en="reading palettes, each WCAG AA">套阅读色板，全部 WCAG AA</span></div>
+          <div class="ledger-item"><strong>9</strong><span data-en="interface languages">种界面语言</span></div>
+          <div class="ledger-item"><strong>6</strong><span data-en="ebook formats, plus comics">种电子书格式，另有漫画</span></div>
+          <div class="ledger-item"><strong>1</strong><span data-en="network permission, LAN only">项网络权限，仅限局域网</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--ink" id="privacy" aria-labelledby="privacyTitle">
+      <div class="wrap">
+        <h2 class="statement" id="privacyTitle" data-en-html="No account. No cloud sync.<br><span class='soft'>No telemetry.</span>">没有账号，没有云同步。<br><span class="soft">没有遥测。</span></h2>
+        <div class="privacy-grid">
+          <div class="privacy-copy">
+            <p data-en="Your library, progress, notes, statistics and settings live on this device: a Room database, a separate FTS4 index and DataStore. Android auto-backup includes none of them. Moving to another phone is something you do deliberately, with an exported backup or a transfer over the same Wi-Fi.">书库、进度、笔记、统计和设置都只在这台设备上：Room 数据库、独立的 FTS4 索引与 DataStore。Android 自动备份的包含范围为空；换设备时，由你亲手导出备份，或在同一 Wi-Fi 下用局域网互传。</p>
+            <p data-en="The only network permission is INTERNET, used for LAN OPDS catalogues (Calibre, COPS, Komga) and device-to-device backup transfer. There is no account system, no third-party analytics and no crash reporting.">应用唯一的网络权限是 INTERNET，只用于连接局域网内的 OPDS 书库（Calibre、COPS、Komga）与设备间备份互传。没有账号体系，没有第三方分析，也没有崩溃上报。</p>
+            <div class="zero-row">
+              <span class="zero-chip"><b>0</b><span data-en="accounts">个账号</span></span>
+              <span class="zero-chip"><b>0</b><span data-en="cloud sync">云同步</span></span>
+              <span class="zero-chip"><b>0</b><span data-en="analytics">第三方分析</span></span>
+              <span class="zero-chip"><b>0</b><span data-en="crash reporting">崩溃上报</span></span>
+            </div>
+          </div>
+
+          <aside class="manifest" aria-label="权限与网络边界" data-en-aria-label="Permissions and boundaries">
+            <div class="manifest-head">
+              <h3 data-en="Permissions and boundaries">权限与网络边界</h3>
+              <span data-en="AndroidManifest.xml &amp; backup rules">据 AndroidManifest.xml 与备份规则</span>
+            </div>
+            <div class="manifest-row manifest-row--key">
+              <strong>android.permission.INTERNET</strong>
+              <span data-en="The only network permission: LAN OPDS and LAN backup transfer.">唯一的网络权限：局域网 OPDS 与局域网备份传输。</span>
+            </div>
+            <div class="manifest-row">
+              <strong>READ / WRITE_EXTERNAL_STORAGE</strong>
+              <span data-en="Legacy file access only: maxSdkVersion 32 / 29 for older Android versions.">仅旧版 Android 文件访问：maxSdkVersion 32 / 29。</span>
+            </div>
+            <div class="manifest-row">
+              <strong>ContentProvider</strong>
+              <span data-en="Read-only book metadata and progress; callers must hold the dangerous READ_LIBRARY permission.">只读书籍元数据与进度；调用方须声明并获授 READ_LIBRARY 权限。</span>
+            </div>
+            <div class="manifest-row">
+              <strong>WebView · Analytics · Crash reporting</strong>
+              <span data-en="None. The app ships no WebView, no analytics SDK and no crash reporter.">均未使用：应用不含 WebView、分析 SDK 或崩溃收集器。</span>
+            </div>
+            <div class="manifest-foot" data-en="FileProvider is whitelisted to share_cards/ only. Release signing keys live in GitHub Secrets and never enter the repository.">FileProvider 仅放行 share_cards/；发布签名密钥存于 GitHub Secrets，从不进入仓库。</div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="palettes" aria-labelledby="palettesTitle">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="palettesTitle" data-en-html="18 palettes.<br>All WCAG AA.">18 套阅读色板，<br>全过 WCAG AA。</h2>
+          <p class="section-lead" data-en="Nine light and nine dark reading themes, each with measured body and secondary text contrast. Tap any card to try it in the reader above.">九套浅色、九套深色阅读主题，正文与次要文字对比度逐套实测。点任意一张卡片，就能在上方阅读演示里试用。</p>
+        </div>
+        <div class="palette-status">
+          <p style="margin:0"><span data-en="Reader demo now using">上方演示当前：</span><strong id="paletteCurrent">米黄</strong> · <span data-en="body contrast">正文对比度</span> <strong id="paletteRatio">11.00:1</strong></p>
+          <a href="#readerDemo" data-en="Back to the reader demo">回到阅读演示</a>
+        </div>
+        <div class="palette-grid" id="paletteGrid">
+          <button class="palette-card" type="button" data-palette="PAPER" data-name-zh="纸白" data-name-en="Paper" style="--p-bg:#FFFFFF;--p-fg:#1A1A1A;--p-mu:#5F5F5F" aria-pressed="false" aria-label="在演示中试用纸白" data-en-aria-label="Try Paper in the reader demo">
+            <span class="palette-sample" data-en="Read slowly. Stay a while.">慢读，才入心流。</span>
+            <span class="palette-meta"><span class="palette-name" data-en="Paper">纸白</span><span class="palette-ratio">17.40:1</span></span>
+          </button>
+          <button class="palette-card" type="button" data-palette="SEPIA" data-name-zh="米黄" data-name-en="Sepia" style="--p-bg:#F5EFE0;--p-fg:#3A3226;--p-mu:#6B6154" aria-pressed="true" aria-label="在演示中试用米黄" data-en-aria-label="Try Sepia in the reader demo">
+            <span class="palette-sample" data-en="Read slowly. Stay a while.">慢读，才入心流。</span>
+            <span class="palette-meta"><span class="palette-name" data-en="Sepia">米黄</span><span class="palette-ratio">11.00:1</span></span>
+          </button>
+          <button class="palette-card" type="button" data-palette="GREEN" data-name-zh="护眼绿" data-name-en="Green" style="--p-bg:#CCE8CF;--p-fg:#1E2B1F;--p-mu:#46584A" aria-pressed="false" aria-label="在演示中试用护眼绿" data-en-aria-label="Try Green in the reader demo">
+            <span class="palette-sample" data-en="Read slowly. Stay a while.">慢读，才入心流。</span>
+            <span class="palette-meta"><span class="palette-name" data-en="Green">护眼绿</span><span class="palette-ratio">11.27:1</span></span>
+          </button>
+          <button class="palette-card" type="button" data-palette="LINEN" data-name-zh="亚麻" data-name-en="Linen" style="--p-bg:#EDE6D6;--p-fg:#33302A;--p-mu:#635F55" aria-pressed="false" aria-label="在演示中试用亚麻" data-en-aria-label="Try Linen in the reader demo">
+            <span class="palette-sample" data-en="Read slowly. Stay a while.">慢读，才入心流。</span>
+            <span class="palette-meta"><span class="palette-name" data-en="Linen">亚麻</span><span class="palette-ratio">10.58:1</span></span>
+          </button>
+          <button class="palette-card" type="button" data-palette="MIST" data-name-zh="晨雾" data-name-en="Mist" style="--p-bg:#E9EEF2;--p-fg:#22282C;--p-mu:#515A61" aria-pressed="false" aria-label="在演示中试用晨雾" data-en-aria-label="Try Mist in the reader demo">
+            <span class="palette-sample" data-en="Read slowly. Stay a while.">慢读，才入心流。</span>
+            <span class="palette-meta"><span class="palette-name" data-en="Mist">晨雾</span><span class="palette-ratio">12.77:1</span></span>
+          </button>
+          <button class="palette-card" type="button" data-palette="COOL_GRAY" data-name-zh="冷灰" data-name-en="Cool gray" style="--p-bg:#DDE1E4;--p-fg:#23272A;--p-mu:#52585C" aria-pressed="false" aria-label="在演示中试用冷灰" data-en-aria-label="Try Cool gray in the reader demo">
+            <span class="palette-sample" data-en="Read slowly. Stay a while.">慢读，才入心流。</span>
+            <span class="palette-meta"><span class="palette-name" data-en="Cool gray">冷灰</span><span class="palette-ratio">11.44:1</span></span>
+          </button>
+          <button class="palette-card" type="button" data-palette="EINK" data-name-zh="电子墨水" data-name-en="E-ink" style="--p-bg:#F2F2F0;--p-fg:#000000;--p-mu:#4A4A48" aria-pressed="false" aria-label="在演示中试用电子墨水" data-en-aria-label="Try E-ink in the reader demo">
+            <span class="palette-sample" data-en="Read slowly. Stay a while.">慢读，才入心流。</span>
+            <span class="palette-meta"><span class="palette-name" data-en="E-ink">电子墨水</span><span class="palette-ratio">18.73:1</span></span>
+          </button>
+          <button class="palette-card" type="button" data-palette="SOLARIZED_LIGHT" data-name-zh="曝光浅" data-name-en="Solarized light" style="--p-bg:#FDF6E3;--p-fg:#3B4A4F;--p-mu:#5C6E73" aria-pressed="false" aria-label="在演示中试用曝光浅" data-en-aria-label="Try Solarized light in the reader demo">
+            <span class="palette-sample" data-en="Read slowly. Stay a while.">慢读，才入心流。</span>
+            <span class="palette-meta"><span class="palette-name" data-en="Solarized light">曝光浅</span><span class="palette-ratio">8.54:1</span></span>
+          </button>
+          <button class="palette-card" type="button" data-palette="ROSE_QUARTZ" data-name-zh="石英粉" data-name-en="Rose quartz" style="--p-bg:#F7EAEC;--p-fg:#3A2C30;--p-mu:#6A585C" aria-pressed="false" aria-label="在演示中试用石英粉" data-en-aria-label="Try Rose quartz in the reader demo">
+            <span class="palette-sample" data-en="Read slowly. Stay a while.">慢读，才入心流。</span>
+            <span class="palette-meta"><span class="palette-name" data-en="Rose quartz">石英粉</span><span class="palette-ratio">11.33:1</span></span>
+          </button>
+          <button class="palette-card" type="button" data-palette="NIGHT" data-name-zh="夜黑" data-name-en="Night" style="--p-bg:#121212;--p-fg:#D7D7D7;--p-mu:#9A9A9A" aria-pressed="false" aria-label="在演示中试用夜黑" data-en-aria-label="Try Night in the reader demo">
+            <span class="palette-sample" data-en="Read slowly. Stay a while.">慢读，才入心流。</span>
+            <span class="palette-meta"><span class="palette-name" data-en="Night">夜黑</span><span class="palette-ratio">13.02:1</span></span>
+          </button>
+          <button class="palette-card" type="button" data-palette="INK_BLUE" data-name-zh="墨蓝" data-name-en="Ink blue" style="--p-bg:#101822;--p-fg:#C6D3E0;--p-mu:#8B9AAA" aria-pressed="false" aria-label="在演示中试用墨蓝" data-en-aria-label="Try Ink blue in the reader demo">
+            <span class="palette-sample" data-en="Read slowly. Stay a while.">慢读，才入心流。</span>
+            <span class="palette-meta"><span class="palette-name" data-en="Ink blue">墨蓝</span><span class="palette-ratio">11.73:1</span></span>
+          </button>
+          <button class="palette-card" type="button" data-palette="DEEP_BROWN" data-name-zh="深棕" data-name-en="Deep brown" style="--p-bg:#1E1712;--p-fg:#DCCFC0;--p-mu:#A2907E" aria-pressed="false" aria-label="在演示中试用深棕" data-en-aria-label="Try Deep brown in the reader demo">
+            <span class="palette-sample" data-en="Read slowly. Stay a while.">慢读，才入心流。</span>
+            <span class="palette-meta"><span class="palette-name" data-en="Deep brown">深棕</span><span class="palette-ratio">11.57:1</span></span>
+          </button>
+          <button class="palette-card" type="button" data-palette="OBSIDIAN" data-name-zh="曜石" data-name-en="Obsidian" style="--p-bg:#191B20;--p-fg:#CFD3DA;--p-mu:#939AA5" aria-pressed="false" aria-label="在演示中试用曜石" data-en-aria-label="Try Obsidian in the reader demo">
+            <span class="palette-sample" data-en="Read slowly. Stay a while.">慢读，才入心流。</span>
+            <span class="palette-meta"><span class="palette-name" data-en="Obsidian">曜石</span><span class="palette-ratio">11.47:1</span></span>
+          </button>
+          <button class="palette-card" type="button" data-palette="OLED" data-name-zh="纯黑" data-name-en="OLED" style="--p-bg:#000000;--p-fg:#C8C8C8;--p-mu:#8A8A8A" aria-pressed="false" aria-label="在演示中试用纯黑" data-en-aria-label="Try OLED in the reader demo">
+            <span class="palette-sample" data-en="Read slowly. Stay a while.">慢读，才入心流。</span>
+            <span class="palette-meta"><span class="palette-name" data-en="OLED">纯黑</span><span class="palette-ratio">12.55:1</span></span>
+          </button>
+          <button class="palette-card" type="button" data-palette="SOLARIZED_DARK" data-name-zh="曝光深" data-name-en="Solarized dark" style="--p-bg:#002B36;--p-fg:#B8C6C8;--p-mu:#8AA0A3" aria-pressed="false" aria-label="在演示中试用曝光深" data-en-aria-label="Try Solarized dark in the reader demo">
+            <span class="palette-sample" data-en="Read slowly. Stay a while.">慢读，才入心流。</span>
+            <span class="palette-meta"><span class="palette-name" data-en="Solarized dark">曝光深</span><span class="palette-ratio">8.54:1</span></span>
+          </button>
+          <button class="palette-card" type="button" data-palette="NORD" data-name-zh="极地" data-name-en="Nord" style="--p-bg:#2E3440;--p-fg:#D8DEE9;--p-mu:#A6AFBE" aria-pressed="false" aria-label="在演示中试用极地" data-en-aria-label="Try Nord in the reader demo">
+            <span class="palette-sample" data-en="Read slowly. Stay a while.">慢读，才入心流。</span>
+            <span class="palette-meta"><span class="palette-name" data-en="Nord">极地</span><span class="palette-ratio">9.25:1</span></span>
+          </button>
+          <button class="palette-card" type="button" data-palette="GRUVBOX" data-name-zh="复古暖" data-name-en="Gruvbox" style="--p-bg:#282322;--p-fg:#E0D2BC;--p-mu:#AE9E86" aria-pressed="false" aria-label="在演示中试用复古暖" data-en-aria-label="Try Gruvbox in the reader demo">
+            <span class="palette-sample" data-en="Read slowly. Stay a while.">慢读，才入心流。</span>
+            <span class="palette-meta"><span class="palette-name" data-en="Gruvbox">复古暖</span><span class="palette-ratio">10.43:1</span></span>
+          </button>
+          <button class="palette-card" type="button" data-palette="FOREST" data-name-zh="深林" data-name-en="Forest" style="--p-bg:#101A14;--p-fg:#C5D6C6;--p-mu:#94A896" aria-pressed="false" aria-label="在演示中试用深林" data-en-aria-label="Try Forest in the reader demo">
+            <span class="palette-sample" data-en="Read slowly. Stay a while.">慢读，才入心流。</span>
+            <span class="palette-meta"><span class="palette-name" data-en="Forest">深林</span><span class="palette-ratio">11.70:1</span></span>
+          </button>
+        </div>
+        <div class="palette-summary">
+          <span data-en="9 light · 9 dark">9 套浅色 · 9 套深色</span>
+          <span data-en="Body contrast ranges from 8.54:1 to 18.73:1">正文对比度实测 8.54:1 – 18.73:1</span>
+          <span data-en="Secondary text at least 4.95:1 on every palette">次要文字全部 ≥ 4.95:1</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--surface" id="reader" aria-labelledby="readerTitle">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="readerTitle" data-en-html="Lose track of time.<br>Keep your place.">读到忘了时间，<br>也记得读到哪。</h2>
+          <p class="section-lead" data-en="Selection, highlights, notes, bookmarks, three page modes, TTS and statistics: the tools sit next to the text, not on top of it.">选区、高亮、批注、书签、三种翻页模式、TTS 与阅读统计。工具贴着文字，不挡在文字前面。</p>
+        </div>
+
+        <div class="tools-grid">
+          <div>
+            <div class="select-demo">
+              <div class="demo-caption">
+                <span data-en="Text selection · interface illustration">长按选区 · 界面示意</span>
+                <span data-en="Try a colour or an action">点色点或按钮试试</span>
+              </div>
+              <p class="book-page" data-en-html="We think joy comes from results: a finished project, a destination reached, a moment of approval. Yet what truly absorbs us is often the process itself — <span class='sel-mark' id='selMark'>attention gathers and time loses its scale</span>, and the task at hand merges with the self.">我们以为快乐来自结果：完成的项目、抵达的终点、被认可的瞬间。可真正让人投入的往往是过程本身——<span class="sel-mark" id="selMark">注意力收拢，时间失去刻度</span>，手边的事与此刻的自己合而为一。</p>
+              <div class="selection-bar" role="group" aria-label="选区操作" data-en-aria-label="Selection actions">
+                <div class="sel-colors" role="group" aria-label="高亮颜色" data-en-aria-label="Highlight colours">
+                  <button class="color-dot" type="button" data-color="#FFFF00" data-name-zh="黄色" data-name-en="Yellow" style="--c:#FFFF00" aria-pressed="true" aria-label="黄色高亮" data-en-aria-label="Yellow highlight"></button>
+                  <button class="color-dot" type="button" data-color="#90EE90" data-name-zh="绿色" data-name-en="Green" style="--c:#90EE90" aria-pressed="false" aria-label="绿色高亮" data-en-aria-label="Green highlight"></button>
+                  <button class="color-dot" type="button" data-color="#ADD8E6" data-name-zh="蓝色" data-name-en="Blue" style="--c:#ADD8E6" aria-pressed="false" aria-label="蓝色高亮" data-en-aria-label="Blue highlight"></button>
+                  <button class="color-dot" type="button" data-color="#FFB6C1" data-name-zh="粉色" data-name-en="Pink" style="--c:#FFB6C1" aria-pressed="false" aria-label="粉色高亮" data-en-aria-label="Pink highlight"></button>
+                  <button class="color-dot" type="button" data-color="#FFA500" data-name-zh="橙色" data-name-en="Orange" style="--c:#FFA500" aria-pressed="false" aria-label="橙色高亮" data-en-aria-label="Orange highlight"></button>
+                </div>
+                <button class="bar-btn" type="button" id="copySelection">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+                  <span data-en="Copy">复制</span>
                 </button>
+                <button class="bar-btn" type="button" id="bookmarkSelection" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/></svg>
+                  <span id="bookmarkLabel">加书签</span>
+                </button>
+              </div>
+              <p class="demo-status" id="selectionStatus" role="status" aria-live="polite"></p>
             </div>
-        </div>
-    </nav>
+            <p class="note" style="margin-top:14px" data-en="Highlights and notes are stored in Room. HTML exports escape special characters; Markdown and plain-text exports keep the text as written.">高亮与批注由 Room 持久化；HTML 导出对特殊字符转义，Markdown 与纯文本导出照常保留原文。</p>
+          </div>
 
-    <!-- ===== Hero ===== -->
-    <section class="hero">
-        <div class="hero-bg">
-            <div class="hero-orb"></div>
-            <div class="hero-orb"></div>
-            <div class="hero-orb"></div>
-        </div>
-        <div class="hero-content">
-            <div class="hero-badge"><span data-i18n="hero.badge">开源 · GPL-3.0</span><span id="heroVersion"></span></div>
-            <h1 data-i18n="hero.title">离线优先的阅读<br>只属于<span class="grad">你和你的书</span></h1>
-            <p class="hero-desc" data-i18n="hero.desc">FlowReader 是一款 Android 电子书阅读器：没有账号，没有云同步，没有遥测 —— 书和阅读数据只留在这台设备上。</p>
-            <div class="hero-stats">
-                <div class="stat-item">
-                    <div class="stat-value">7</div>
-                    <div class="stat-label" data-i18n="stat.formats">支持格式</div>
-                </div>
-                <div class="stat-item">
-                    <div class="stat-value">9</div>
-                    <div class="stat-label" data-i18n="stat.langs">界面语言</div>
-                </div>
-                <div class="stat-item">
-                    <div class="stat-value">1</div>
-                    <div class="stat-label" data-i18n="stat.perm">系统权限</div>
-                </div>
-                <div class="stat-item">
-                    <div class="stat-value">0</div>
-                    <div class="stat-label" data-i18n="stat.track">数据上报</div>
-                </div>
+          <div>
+            <div class="mode-panel">
+              <div class="mode-head">
+                <h3 data-en="Page-turn mode">翻页模式</h3>
+                <span data-en="All three are implemented">三种模式均有实际实现</span>
+              </div>
+              <div class="segmented" role="radiogroup" aria-label="翻页模式" data-en-aria-label="Page-turn mode">
+                <button type="button" role="radio" aria-checked="true" data-mode="SLIDE" data-en="Slide">滑动</button>
+                <button type="button" role="radio" aria-checked="false" data-mode="PAGED" data-en="Paged">分页</button>
+                <button type="button" role="radio" aria-checked="false" data-mode="NONE" data-en="Instant">无动画</button>
+              </div>
+              <p class="mode-desc" id="modeDesc">章节内保持滚动；切章时以滚动动画落到新章节的位置。</p>
             </div>
-            <div class="hero-buttons">
-                <a href="#features" class="btn btn-primary" data-i18n="hero.btn1">探索功能</a>
-                <a href="https://github.com/HuZaiGong/flowreader" target="_blank" rel="noopener" class="btn btn-secondary" data-i18n="hero.btn2">GitHub 仓库</a>
-            </div>
+
+            <dl class="tool-list">
+              <div class="tool-item">
+                <dt data-en="Selection engine">选区引擎</dt>
+                <dd data-en="Long-press snaps to a word; drag handles extend either end. The selected range maps back to the original chapter offset, even across paragraphs and annotations.">长按按词吸附，拖拽扩展，双端手柄微调；选区映射回章节原文偏移，跨段落与批注区间仍能对齐。</dd>
+              </div>
+              <div class="tool-item">
+                <dt data-en="Highlights &amp; notes">高亮与批注</dt>
+                <dd data-en="Five highlighter colours that may overlap or nest, each with an optional note. Bookmarks are stored by chapter and reading position, never confused with text offsets.">五种高亮色可重叠、嵌套，每条可附批注；书签按章节与阅读位置保存，不与字符偏移混用。</dd>
+              </div>
+              <div class="tool-item">
+                <dt data-en="PDF &amp; comics">PDF 与漫画</dt>
+                <dd data-en="PDF renders natively with zoom, pan and rectangular region marks. Comics page-turn sideways or scroll as a virtualised vertical list; ZIP/CBZ archives open as one book in natural filename order.">PDF 原生渲染，支持缩放、拖动与矩形区域标注；漫画可横向逐页或纵向长列表浏览，ZIP/CBZ 按文件名自然排序作为单本漫画导入。</dd>
+              </div>
+              <div class="tool-item">
+                <dt data-en="Long-session comfort">长时间阅读</dt>
+                <dd data-en="TTS read-aloud, focus mode, keep-screen-on, automatic night mode from 19:00 to 07:00 checked every minute, and eye-rest reminders at 15, 20, 30, 45 or 60 minutes.">TTS 朗读、专注模式、屏幕常亮；19:00–07:00 自动夜间模式每分钟重新判定，护眼提醒可选 15、20、30、45、60 分钟。</dd>
+              </div>
+              <div class="tool-item">
+                <dt data-en="Statistics &amp; goals">统计与目标</dt>
+                <dd data-en="Daily reading time, pages and speed feed trend charts, weekly and monthly reports, goals, share cards and a home-screen widget with your current book and progress.">按日记录时长、页数与速度，生成趋势图、周报月报、阅读目标、分享卡片，以及显示最近阅读与进度的小组件。</dd>
+              </div>
+              <div class="tool-item">
+                <dt data-en="Gestures that explain themselves">手势有据可查</dt>
+                <dd data-en="Tap zones, double-tap, long-press, swipes and hot-zone width are configurable. The built-in gesture guide lists your current bindings and is also reachable from Settings.">点击分区、双击、长按、左右滑动与边缘热区宽度均可配置；阅读器菜单与设置内的“手势指南”会按当前配置列出动作说明。</dd>
+              </div>
+            </dl>
+            <p class="note tools-note" data-en="Measurement note: paged mode and comics record the rendered page index; slide and instant modes use scroll position as a character offset proxy, so statistics do not claim exact character counts in every mode.">统计口径：分页模式与漫画按渲染页索引计数；滑动与无动画模式以滚动位置作为字符偏移代理，因此不宣称所有模式都精确统计字符数。</p>
+          </div>
         </div>
+      </div>
     </section>
 
-    <!-- ===== 隐私优先 ===== -->
-    <section class="section" id="privacy">
-        <div class="container">
-            <div class="section-header reveal">
-                <span class="section-tag" data-i18n="privacy.tag">隐私优先</span>
-                <h2 class="section-title" data-i18n="privacy.title">这些「不做」，是写进架构的硬约束</h2>
-                <p class="section-desc" data-i18n="privacy.desc">离线优先与隐私不是功能宣传，而是架构级约束 —— 它们决定代码怎么写，而不是等以后再说。</p>
+    <section class="section section--ink" id="search" aria-labelledby="searchTitle">
+      <div class="wrap">
+        <div class="search-grid">
+          <div class="search-copy">
+            <h2 id="searchTitle" data-en-html="Chinese search,<br>segmented first.">中文搜索，<br>先分词，再命中。</h2>
+            <p class="section-lead" data-en="Android's bundled SQLite does not compile FTS5, so FlowReader builds its index on FTS4. Text is folded to letters and digits, split into overlapping bigrams and queried through the same functions. Try a query in the demo beside this text.">Android 自带的 SQLite 没有编译 FTS5，所以全部索引建立在 FTS4 上。文本先折叠为字母与数字流，再切成重叠双字；写入与查询共用同一套函数，中文词、标点和中英混排都能命中。右侧演示可直接输入查询。</p>
+            <ul class="search-facts">
+              <li>
+                <strong data-en="One tokenizer for writes and queries">同一套分词，写入与查询共用</strong>
+                <span data-en="CjkTokenizer.fold() drops punctuation and lowercases; overlapping bigrams are indexed over that folded stream, so 「事，江」 or 「流Flow」 can still match across punctuation or script changes."><span class="mono">CjkTokenizer</span> 以 <span class="mono">fold()</span> 去掉标点并转小写，再在折叠流上切重叠双字；「事，江」「流Flow」也能跨标点、跨文字命中。</span>
+              </li>
+              <li>
+                <strong data-en="A phrase keeps the order">短语匹配，锁住顺序</strong>
+                <span data-en="Bigrams are queried as an FTS phrase, so 海上上海 never matches 上海海上. A single CJK character becomes the prefix form &quot;爱*&quot; (asterisk inside quotes); a lone Latin letter or digit is rejected as too broad.">二元组以 FTS 短语查询，因此「海上上海」不会误中顺序相反的「上海海上」。单个汉字使用 <span class="mono">"爱*"</span> 前缀式（星号在引号内）；孤立拉丁字母或数字会被闸门拒绝，避免退化为过宽的前缀匹配。</span>
+              </li>
+              <li>
+                <strong data-en="Resumable indexing, off the UI scope">索引可续建，不受界面取消</strong>
+                <span data-en="Each book's completion mark lives in the indexed_books table; maintenance runs in @ApplicationScope, so leaving Search does not cancel it. The index is a separate flowreader_fts.db with schema version 3: a mismatch drops and rebuilds it.">每本书的完成标记落在 <span class="mono">indexed_books</span> 表；索引维护运行于 <span class="mono">@ApplicationScope</span>，离开搜索页也不会被取消。索引存于独立的 <span class="mono">flowreader_fts.db</span>（schema v3），版本不符即整体重建。</span>
+              </li>
+              <li>
+                <strong data-en="Escaping is structural">转义是结构性的</strong>
+                <span data-en="Folded queries contain only letters and digits, so FTS operators cannot enter. LIKE wildcards are escaped separately with ESCAPE '\'. Both in-book and library-wide search pass the same isSearchableQuery() gate.">折叠后的查询只含字母与数字，FTS 操作符无法进入；<span class="mono">LIKE</span> 通配符另行以 <span class="mono">ESCAPE '\'</span> 转义。书内与全库搜索共用同一 <span class="mono">isSearchableQuery()</span> 闸门。</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="search-demo" aria-label="FTS4 中文搜索演示" data-en-aria-label="FTS4 Chinese search demo">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+              <label class="sr-only" for="searchInput" data-en="Search sample chapters">搜索示例章节</label>
+              <input id="searchInput" type="text" role="searchbox" value="心流" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="试试：心流 / 江南 / 爱" data-en-placeholder="Try: 心流 / 江南 / 爱">
             </div>
-            <div class="features-grid">
-                <div class="feature-card reveal">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-                        </svg>
-                    </div>
-                    <h3 data-i18n="privacy.1.t">无账号，无云同步</h3>
-                    <p data-i18n="privacy.1.d">阅读进度、笔记、统计只存在这台设备上。没有账号体系，没有同步，数据不会以任何形式离开设备。</p>
-                </div>
-                <div class="feature-card reveal">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="5" y="2" width="14" height="20" rx="2" ry="2"/>
-                            <line x1="12" y1="18" x2="12.01" y2="18"/>
-                        </svg>
-                    </div>
-                    <h3 data-i18n="privacy.2.t">只申请一个权限</h3>
-                    <p data-i18n="privacy.2.d">全应用仅一个 INTERNET 权限，只供局域网 OPDS 书目与局域网备份互传使用，其余功能全部离线。</p>
-                </div>
-                <div class="feature-card reveal">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <line x1="1" y1="1" x2="23" y2="23"/>
-                            <path d="M21 12H8M21 6H8M21 18H8M3 6h.01M3 12h.01M3 18h.01"/>
-                        </svg>
-                    </div>
-                    <h3 data-i18n="privacy.3.t">无遥测，无崩溃上报</h3>
-                    <p data-i18n="privacy.3.d">没有统计 SDK，没有崩溃收集。遇到问题时，由你决定是否随报告提供日志。</p>
-                </div>
-                <div class="feature-card reveal">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <circle cx="12" cy="12" r="10"/>
-                            <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
-                        </svg>
-                    </div>
-                    <h3 data-i18n="privacy.4.t">全应用无 WebView</h3>
-                    <p data-i18n="privacy.4.d">导入路径处处设上限并防 zip-slip；FTS 查询与 HTML / Markdown 导出一律转义；审计门禁禁止新增 !!。</p>
-                </div>
+            <div class="search-chips" role="group" aria-label="示例查询" data-en-aria-label="Example queries">
+              <button class="search-chip" type="button" data-query="心流" data-en="心流 (flow)">心流</button>
+              <button class="search-chip" type="button" data-query="江南" data-en="江南 (Jiangnan)">江南</button>
+              <button class="search-chip" type="button" data-query="上海">上海</button>
+              <button class="search-chip" type="button" data-query="海上上海">海上上海</button>
+              <button class="search-chip" type="button" data-query="上海海上">上海海上</button>
+              <button class="search-chip" type="button" data-query="爱" data-en="爱 (single char)">爱 · 单字</button>
             </div>
+            <p class="search-summary" id="searchSummary" role="status" aria-live="polite"></p>
+            <div class="search-results" id="searchResults"></div>
+            <div class="token-panel">
+              <div class="token-row"><span data-en="FTS4 MATCH expression">FTS4 查询式</span><span class="token" id="tokenExpr">—</span></div>
+              <div class="token-row"><span data-en="Query bigrams">查询二元组</span><span class="token" id="tokenIndexed">—</span></div>
+            </div>
+            <p class="search-footnote" data-en="The demo reproduces CjkTokenizer folding and FTS4 phrase matching in your browser. The two chapters are sample text, not your library.">页面演示在浏览器内复现 CjkTokenizer 的折叠与 FTS4 短语匹配；两个章节均为示例文本，不代表真实书库。</p>
+          </div>
         </div>
+      </div>
     </section>
 
-    <!-- ===== 支持格式 ===== -->
-    <section class="section" id="formats" style="background: var(--bg-dark);">
-        <div class="container">
-            <div class="section-header reveal">
-                <span class="section-tag" data-i18n="formats.tag">支持格式</span>
-                <h2 class="section-title" data-i18n="formats.title">七类格式，一条受限导入管线</h2>
-                <p class="section-desc" data-i18n="formats.desc">单本或批量导入；系统「用其他应用打开」也走同一条管线，且只消费一次，配置变更不会重复导入。</p>
-            </div>
-            <div class="format-chips reveal">
-                <div class="format-chip">EPUB</div>
-                <div class="format-chip">TXT</div>
-                <div class="format-chip">PDF</div>
-                <div class="format-chip">Markdown</div>
-                <div class="format-chip">FB2</div>
-                <div class="format-chip">MOBI</div>
-                <div class="format-chip">JPG / PNG / WebP</div>
-                <div class="format-chip">ZIP / CBZ</div>
-            </div>
-            <p class="format-note reveal" data-i18n="formats.note">FB2 与 MOBI 为只读导入，导入时像 EPUB 一样切分章节；带 DRM 的 MOBI / AZW 直接拒绝，不做任何解密。漫画支持单张图片与纯图片 ZIP / CBZ 包。</p>
+    <section class="section" id="formats" aria-labelledby="formatsTitle">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="formatsTitle" data-en-html="Six ebook formats.<br>Comics too.">六种电子书，<br>漫画也读得舒服。</h2>
+          <p class="section-lead" data-en="EPUB, TXT, PDF, Markdown, FB2 and MOBI, plus single-image and ZIP/CBZ comics. Every import path shares the same filename sanitising and bounded readers.">EPUB、TXT、PDF、Markdown、FB2、MOBI，以及单张图片或 ZIP/CBZ 漫画。每条导入入口都走同一条文件名净化与限额读取管线。</p>
         </div>
+
+        <div class="formats-grid">
+          <div>
+            <dl class="format-list">
+              <div class="format-row">
+                <dt>EPUB</dt>
+                <dd class="format-desc" data-en="Chapters, table of contents and embedded images; container metadata is read within a 4 MB cap.">章节、目录与内嵌图片；容器结构元数据另限 4 MB。</dd>
+                <dd class="format-limit" data-en="Chapter 16 MB · image 24 MB">单章 16 MB · 内嵌图 24 MB</dd>
+              </div>
+              <div class="format-row">
+                <dt>TXT / Markdown</dt>
+                <dd class="format-desc" data-en="Plain text and Markdown split into chapters automatically; a single file is capped at 128 MB.">纯文本与 Markdown 自动切章；单个文档读取上限 128 MB。</dd>
+                <dd class="format-limit" data-en="128 MB whole file">整本 128 MB</dd>
+              </div>
+              <div class="format-row">
+                <dt>FB2 / MOBI</dt>
+                <dd class="format-desc" data-en="Read-only import split into chapters. DRM-protected MOBI/AZW files are rejected outright; nothing is decrypted or partially decoded.">只读导入并切分章节；带 DRM 保护的 MOBI/AZW 直接拒收，不做解密或部分解码。</dd>
+                <dd class="format-limit" data-en="128 MB whole file">整本 128 MB</dd>
+              </div>
+              <div class="format-row">
+                <dt>PDF</dt>
+                <dd class="format-desc" data-en="Rendered page by page with Android's native renderer: zoom, pan and rectangular region marks that do not depend on a text layer.">逐页原生渲染：缩放、拖动，以及不依赖文本层的矩形区域标注。</dd>
+                <dd class="format-limit" data-en="256 MB copy cap">读取 256 MB</dd>
+              </div>
+              <div class="format-row">
+                <dt>JPG / PNG / WebP</dt>
+                <dd class="format-desc" data-en="A single image imports as a one-page comic and can also be set as a reader background image.">单张图片可作为单页漫画导入，也可设为阅读器背景图。</dd>
+                <dd class="format-limit" data-en="24 MB per image">单张 24 MB</dd>
+              </div>
+              <div class="format-row">
+                <dt>ZIP / CBZ</dt>
+                <dd class="format-desc" data-en="A comic archive imports as one book, pages sorted by natural filename order.">漫画合集按一个自然排序的页面序列导入为单本漫画。</dd>
+                <dd class="format-limit" data-en="256 MB archive">压缩包 256 MB</dd>
+              </div>
+            </dl>
+            <p class="note format-note" data-en="ZIP/CBZ rules reject absolute paths and '..', skip __MACOSX, hidden entries and unsupported extensions, and bound both entry count and entry size. Filenames from content providers are treated as hostile input.">ZIP/CBZ 拒收绝对路径与 <span class="mono">..</span>，跳过 <span class="mono">__MACOSX</span>、隐藏条目与不支持的扩展名，并限制条目数与单条大小；来自 ContentResolver 的显示名按不可信输入处理。</p>
+          </div>
+
+          <aside class="limit-card" aria-label="导入限额与净化管线" data-en-aria-label="Import limits and sanitising pipeline">
+            <h3 data-en="Every read has a ceiling">每次读取，都有上限</h3>
+            <p class="limit-intro" data-en="Bytes supplied by another app are never handed to an unbounded reader.">其他应用提供的字节，绝不交给无界读取器。</p>
+            <div class="limit-step">
+              <h4 data-en="Sanitise name">净化文件名</h4>
+              <p data-en="Take only the last path segment, strip separators and control characters, then verify with canonicalFile that the destination stays inside the private directory.">只取最后一段路径，过滤分隔符与控制字符；写入前用 <span class="mono">canonicalFile</span> 复核目标位于应用私有目录内。</p>
+            </div>
+            <div class="limit-step">
+              <h4 data-en="Bounded copy">限额复制</h4>
+              <p data-en="Container 256 MB, whole document 128 MB, EPUB chapter 16 MB, embedded image 24 MB, EPUB structure 4 MB. Over the limit, the partial file is deleted.">容器 256 MB、整本 128 MB、EPUB 单章 16 MB、内嵌图 24 MB、结构元数据 4 MB；超限即中止并清理残缺文件。</p>
+            </div>
+            <div class="limit-step">
+              <h4 data-en="Check container">检查容器</h4>
+              <p data-en="Absolute paths, '..' traversal, __MACOSX and hidden entries are skipped; only extensions with a real parser are allowed through.">拒绝绝对路径与 <span class="mono">..</span> 遍历，跳过 <span class="mono">__MACOSX</span> 与隐藏条目，只放行有真实解析器的扩展名。</p>
+            </div>
+            <div class="limit-step">
+              <h4 data-en="Close the DRM door">DRM 一律拒收</h4>
+              <p data-en="Encrypted MOBI/AZW and HUFF/CDIC compressed files are declined as a whole. The reader is for books you can already open.">加密的 MOBI/AZW 与 HUFF/CDIC 压缩文件整体拒收，不半解码、不规避；只读你本就能打开的书。</p>
+            </div>
+            <div class="limit-callout" data-en-html="<strong>Backups are bounded too.</strong> Import and export are each capped at 200 MB, and a restore commits in one atomic Room transaction — a failed import leaves no half-restored library."><strong>备份同样设限。</strong>导入与导出两端均限 200 MB；恢复在单个 Room 事务中提交，失败不会留下半份书库。</div>
+          </aside>
+        </div>
+      </div>
     </section>
 
-    <!-- ===== 核心功能 ===== -->
-    <section class="section" id="features">
-        <div class="container">
-            <div class="section-header reveal">
-                <span class="section-tag" data-i18n="features.tag">核心功能</span>
-                <h2 class="section-title" data-i18n="features.title">为长读打造</h2>
-                <p class="section-desc" data-i18n="features.desc">从导入到笔记，从排版到统计，每一步都为沉浸阅读设计。</p>
-            </div>
-            <div class="features-grid">
-                <div class="feature-card reveal">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-                            <path d="M20 17V5a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 5.5v13A2.5 2.5 0 0 0 6.5 19H20z"/>
-                        </svg>
-                    </div>
-                    <h3 data-i18n="f1.t">书库与书单</h3>
-                    <p data-i18n="f1.d">批量导入、四种排序、网格／列表双视图与「继续阅读」大卡；作者、简介、封面、标签可编辑，自建书单归类。</p>
-                </div>
-                <div class="feature-card reveal">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <circle cx="11" cy="11" r="8"/>
-                            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-                        </svg>
-                    </div>
-                    <h3 data-i18n="f2.t">全库全文搜索</h3>
-                    <p data-i18n="f2.d">基于 SQLite FTS5 的跨书检索，书名与章节两段结果，分页加载加搜索历史；书内搜索同样可用。</p>
-                </div>
-                <div class="feature-card reveal">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <circle cx="13.5" cy="6.5" r="2.5"/>
-                            <circle cx="19" cy="13" r="2.5"/>
-                            <circle cx="6" cy="12" r="2.5"/>
-                            <circle cx="10" cy="19" r="2.5"/>
-                        </svg>
-                    </div>
-                    <h3 data-i18n="f3.t">12 套阅读色板</h3>
-                    <p data-i18n="f3.d">纸白到纯黑，全部通过 WCAG AA 正文对比度自动断言；自定义背景／文字色也带同样的对比度校验。</p>
-                </div>
-                <div class="feature-card reveal">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                            <polyline points="14 2 14 8 20 8"/>
-                            <line x1="16" y1="13" x2="8" y2="13"/>
-                            <line x1="16" y1="17" x2="8" y2="17"/>
-                        </svg>
-                    </div>
-                    <h3 data-i18n="f4.t">排版与翻页</h3>
-                    <p data-i18n="f4.d">12–32sp 字号、行距段距、首行缩进、外部字体；滑动、真实分页、无动画跳转三种翻页，手势全可配且真实生效。</p>
-                </div>
-                <div class="feature-card reveal">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 20h9"/>
-                            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
-                        </svg>
-                    </div>
-                    <h3 data-i18n="f5.t">选中与笔记</h3>
-                    <p data-i18n="f5.d">长按原生选中，5 色高亮加想法备注，选中范围与章节原文精确对应；笔记可导出 Markdown / HTML / 纯文本。</p>
-                </div>
-                <div class="feature-card reveal">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <line x1="18" y1="20" x2="18" y2="10"/>
-                            <line x1="12" y1="20" x2="12" y2="4"/>
-                            <line x1="6" y1="20" x2="6" y2="14"/>
-                        </svg>
-                    </div>
-                    <h3 data-i18n="f6.t">阅读统计</h3>
-                    <p data-i18n="f6.d">按日记录时长、页数与速度：趋势柱状图、周报月报、最快阅读日，支持每日／每周／每月阅读目标。</p>
-                </div>
-                <div class="feature-card reveal">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
-                            <path d="M1.42 9a16 16 0 0 1 21.16 0"/>
-                            <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
-                            <line x1="12" y1="20" x2="12.01" y2="20"/>
-                        </svg>
-                    </div>
-                    <h3 data-i18n="f7.t">局域网 OPDS 与互传</h3>
-                    <p data-i18n="f7.d">只连内网 OPDS 书目，私有网段之外一律不可达，每次重定向都重新校验；同 WiFi 设备直传备份，随机令牌保护。</p>
-                </div>
-                <div class="feature-card reveal">
-                    <div class="feature-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <polygon points="12 2 2 7 12 12 22 7 12 2"/>
-                            <polyline points="2 17 12 22 22 17"/>
-                            <polyline points="2 12 12 17 22 12"/>
-                        </svg>
-                    </div>
-                    <h3 data-i18n="f8.t">备份与更多</h3>
-                    <p data-i18n="f8.d">备份导入是单个原子事务（上限 200MB）；另有 TTS 朗读、专注模式、定时夜间模式、护眼提醒、主屏 Widget 与决策转盘。</p>
-                </div>
-            </div>
+    <section class="section section--surface" id="appearance" aria-labelledby="appearanceTitle">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="appearanceTitle" data-en-html="Nine languages.<br>Twelve app schemes.">九种语言，<br>十二套应用配色。</h2>
+          <p class="section-lead" data-en="The app shell and the reader palette are independent: changing the theme never repaints the page, and changing the reading palette never restyles the shell.">应用外壳与阅读色板彼此独立：换应用主题不会改动正文配色，换阅读色板也不会重绘界面外壳。</p>
         </div>
+
+        <div class="theme-grid">
+          <div class="lang-panel">
+            <h3 data-en="Interface languages">界面语言</h3>
+            <p class="panel-intro" data-en="Switch inside the app; dates, decimal separators and readings follow the active language.">在应用内即可切换；日期、小数分隔符与读数按当前语言格式化。</p>
+            <ul class="lang-list" aria-label="支持的应用界面语言" data-en-aria-label="Supported interface languages">
+              <li lang="zh-CN">中文</li>
+              <li lang="en">English</li>
+              <li lang="ja">日本語</li>
+              <li lang="ko">한국어</li>
+              <li lang="de">Deutsch</li>
+              <li lang="es">Español</li>
+              <li lang="fr">Français</li>
+              <li lang="pt">Português</li>
+              <li lang="ru">Русский</li>
+            </ul>
+            <p class="note lang-note" data-en="The 中文 / EN switch at the top right of this page works the same way — instantly, with no external script or font request.">本页右上角的中文 / EN 切换同样即点即换，不请求任何外部脚本或字体。</p>
+          </div>
+
+          <div class="color-panel">
+            <h3 data-en="App colour source">应用配色来源</h3>
+            <p class="panel-intro" data-en="The default Classic Violet keeps its hand-tuned scheme verbatim. The other presets generate a full Material scheme from the seed colour; every generated body pairing is checked for at least 4.5:1.">默认经典紫保留手工调校的完整方案；其余预设由种子色生成整套 Material 配色，生成方案保证正文文字对比度不低于 4.5:1。</p>
+            <ul class="color-swatches" aria-label="十二套内置应用配色" data-en-aria-label="Twelve built-in app colour presets">
+              <li class="preset is-default" title="默认"><i style="--c:#6750A4"></i><span data-en="Violet">经典紫</span></li>
+              <li class="preset"><i style="--c:#4355B9"></i><span data-en="Indigo">靛蓝</span></li>
+              <li class="preset"><i style="--c:#0B6BC4"></i><span data-en="Sky blue">晴空蓝</span></li>
+              <li class="preset"><i style="--c:#00696E"></i><span data-en="Teal">青碧</span></li>
+              <li class="preset"><i style="--c:#14733C"></i><span data-en="Emerald">翠绿</span></li>
+              <li class="preset"><i style="--c:#5A6B22"></i><span data-en="Moss">苔绿</span></li>
+              <li class="preset"><i style="--c:#8A5A00"></i><span data-en="Amber">琥珀</span></li>
+              <li class="preset"><i style="--c:#A24312"></i><span data-en="Tangerine">橘橙</span></li>
+              <li class="preset"><i style="--c:#B3261E"></i><span data-en="Crimson">绯红</span></li>
+              <li class="preset"><i style="--c:#A3355C"></i><span data-en="Rose">玫瑰</span></li>
+              <li class="preset"><i style="--c:#7A3C93"></i><span data-en="Plum">梅紫</span></li>
+              <li class="preset"><i style="--c:#5A5F66"></i><span data-en="Graphite">石墨</span></li>
+            </ul>
+            <div class="source-notes">
+              <div>
+                <strong data-en="12 built-in presets">12 套内置</strong>
+                <span data-en="Classic Violet stays hand-tuned; the others generate a full scheme from a seed.">经典紫保留手工调校；其余从种子色生成整套 Material 方案。</span>
+              </div>
+              <div>
+                <strong data-en="Wallpaper colours">跟随壁纸</strong>
+                <span data-en="Dynamic colour on Android 12+; older releases fall back to the chosen preset.">Android 12+ 动态取色；更低版本回退至所选内置预设。</span>
+              </div>
+              <div>
+                <strong data-en="Custom HSV studio">自定义调色台</strong>
+                <span data-en="Hue ring, SV square, spectrum, lightness and saturation sliders and hex share one HSV state; live contrast shows before Apply.">色相环、SV 色盘、光谱、明度/饱和度条与 Hex 共用同一 HSV 状态；应用前实时显示对比度。</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
 
-    <!-- ===== 技术栈 ===== -->
-    <section class="section" id="tech" style="background: var(--bg-dark);">
-        <div class="container">
-            <div class="section-header reveal">
-                <span class="section-tag" data-i18n="tech.tag">技术栈</span>
-                <h2 class="section-title" data-i18n="tech.title">现代 Android 技术栈</h2>
-                <p class="section-desc" data-i18n="tech.desc">Jetpack 全家桶加多模块 Clean Architecture，六项 CI 门禁把关每一次提交。</p>
-            </div>
-            <div class="tech-grid">
-                <div class="tech-item reveal">
-                    <div class="tech-icon">📱</div>
-                    <div class="tech-info">
-                        <h4>Jetpack Compose + Material 3</h4>
-                        <p data-i18n="t1.d">声明式 UI，FlowTheme 设计系统</p>
-                    </div>
-                </div>
-                <div class="tech-item reveal">
-                    <div class="tech-icon">⚡</div>
-                    <div class="tech-info">
-                        <h4>Kotlin 2.1 + Coroutines</h4>
-                        <p data-i18n="t2.d">不可变 StateFlow，单向数据流</p>
-                    </div>
-                </div>
-                <div class="tech-item reveal">
-                    <div class="tech-icon">🔌</div>
-                    <div class="tech-info">
-                        <h4>Hilt</h4>
-                        <p data-i18n="t3.d">依赖注入，模块化装配</p>
-                    </div>
-                </div>
-                <div class="tech-item reveal">
-                    <div class="tech-icon">🗄️</div>
-                    <div class="tech-info">
-                        <h4>Room + FTS5</h4>
-                        <p data-i18n="t4.d">业务库与全文索引库双库持久化</p>
-                    </div>
-                </div>
-                <div class="tech-item reveal">
-                    <div class="tech-icon">🧩</div>
-                    <div class="tech-info">
-                        <h4 data-i18n="t5.t">多模块架构</h4>
-                        <p data-i18n="t5.d">:app / :core / :data / :domain / :feature:*，严格依赖方向</p>
-                    </div>
-                </div>
-                <div class="tech-item reveal">
-                    <div class="tech-icon">📸</div>
-                    <div class="tech-info">
-                        <h4>Roborazzi</h4>
-                        <p data-i18n="t6.d">截图回归测试纳入 CI 门禁</p>
-                    </div>
-                </div>
-                <div class="tech-item reveal">
-                    <div class="tech-icon">🛡️</div>
-                    <div class="tech-info">
-                        <h4 data-i18n="t7.t">六项 CI 门禁</h4>
-                        <p data-i18n="t7.d">样式、单测、覆盖广度、编译、截图、体积基线</p>
-                    </div>
-                </div>
-                <div class="tech-item reveal">
-                    <div class="tech-icon">🌐</div>
-                    <div class="tech-info">
-                        <h4 data-i18n="t8.t">9 种界面语言</h4>
-                        <p data-i18n="t8.d">应用内即时切换：中、英、日、韩、德、西、法、葡、俄</p>
-                    </div>
-                </div>
-            </div>
+    <section class="section section--ink" id="engineering" aria-labelledby="engineeringTitle">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="engineeringTitle" data-en-html="Promises become<br>build gates.">把承诺写进构建。</h2>
+          <p class="section-lead" data-en="Six Gradle modules, Hilt injection, Room v7 and a separate FTS index on FTS4. CI runs seven gates in fixed order; a second workflow exercises install, cold start and real-platform FTS4 on an API 35 emulator.">六个 Gradle 模块、Hilt 注入、Room v7 与独立的 FTS4 索引；CI 依固定次序跑七项闸门，另有工作流在 API 35 模拟器上验证安装、冷启动与真实平台 FTS4。</p>
         </div>
+
+        <div class="eng-grid">
+          <div class="eng-copy">
+            <h3 data-en="Six modules, one-way dependencies">六个模块，依赖单向</h3>
+            <p data-en="Jetpack Compose + Material 3, Clean Architecture + MVVM, Kotlin 2.1.0. The domain layer depends on neither Android, Room, Compose nor Hilt.">Jetpack Compose + Material 3、Clean Architecture + MVVM、Kotlin 2.1.0；领域层不依赖 Android、Room、Compose 或 Hilt。</p>
+            <ul class="module-list" aria-label="Gradle 模块" data-en-aria-label="Gradle modules">
+              <li><code>:app</code><span data-en="Assembly root, navigation, screens and ViewModels, parsers, widgets, ContentProvider.">组装根、导航、界面与 ViewModel、解析器、桌面小组件、ContentProvider。</span></li>
+              <li><code>:core</code><span data-en="Design system, 18 reader palettes, colour generators and pure JVM-tested helpers.">设计系统、18 套阅读色板、配色生成器与可在 JVM 独立测试的纯函数。</span></li>
+              <li><code>:data</code><span data-en="Room persistence: AppDatabase v7, 8 entities, 7 DAOs, explicit migrations only.">Room 持久化：AppDatabase v7、8 个 Entity、7 个 DAO，仅用显式迁移。</span></li>
+              <li><code>:domain</code><span data-en="Models and 10 repository contracts; depends only on coroutines-core.">领域模型与 10 个仓库接口；仅依赖 coroutines-core。</span></li>
+              <li><code>:feature:reader</code><span data-en="Chapter pagination, progress engine, session tracker and position units.">章节分页、进度引擎、阅读会话计时与位置单位。</span></li>
+              <li><code>:feature:library</code><span data-en="Migration boundary placeholder with no source files yet; still compiled and checked.">迁移边界占位模块，目前无源文件，仍纳入编译与检查。</span></li>
+            </ul>
+            <div class="big-figure">
+              <strong>72/72</strong>
+              <span data-en="test files against the coverageSummary denominator — 100%, over a 40% floor. Kover separately enforces a 20% aggregated line-coverage floor.">测试文件覆盖口径 100%（72/72，下限 40%）；Kover 另行把聚合行覆盖率下限设为 20%。</span>
+            </div>
+          </div>
+
+          <div class="ci-card">
+            <h3 data-en="CI: seven gates, fixed order">CI：七项闸门，固定次序</h3>
+            <p class="ci-intro" data-en="Defined in .github/workflows/ci.yml; the emulator and release workflows sit alongside.">定义于 <span class="mono">.github/workflows/ci.yml</span>，另有模拟器与发布工作流。</p>
+            <ol class="ci-list">
+              <li class="ci-item">
+                <span class="ci-step">1</span>
+                <div><code>verifyKotlinStyle</code><p data-en="ktlint on every module except :app, plus a repo-wide whitespace gate for tabs and trailing spaces in .kt/.kts files.">除 <span class="mono">:app</span> 外全模块 ktlint，并对全仓 <span class="mono">.kt/.kts</span> 检查制表符与行尾空白。</p></div>
+              </li>
+              <li class="ci-item">
+                <span class="ci-step">2</span>
+                <div><code>testDebugUnitTest</code><p data-en="JUnit 4, MockK and Robolectric across :app, :core, :domain and :feature:reader; no emulator required.">JUnit 4、MockK 与 Robolectric，覆盖 <span class="mono">:app</span>、<span class="mono">:core</span>、<span class="mono">:domain</span> 与 <span class="mono">:feature:reader</span>，无需模拟器。</p></div>
+              </li>
+              <li class="ci-item">
+                <span class="ci-step">3</span>
+                <div><code>coverageSummary</code><p data-en="File-count test breadth: test files divided by covered source files, floor 40%, currently 100% (72/72).">测试文件数量比（测试文件数 ÷ 纳入口径的源文件数）≥ 40%，当前 100%（72/72）。</p></div>
+              </li>
+              <li class="ci-item">
+                <span class="ci-step">4</span>
+                <div><code>:app:koverVerifyDebug</code><p data-en="Kover aggregates debug unit-test line coverage across modules with a 20% floor.">Kover 聚合各模块 debug 单测行覆盖率，下限 20%。</p></div>
+              </li>
+              <li class="ci-item">
+                <span class="ci-step">5</span>
+                <div><code>assembleDebug</code><p data-en="Builds the debug APK after style, tests and both coverage gates pass.">通过风格、单测与两项覆盖率闸门后构建 debug APK。</p></div>
+              </li>
+              <li class="ci-item">
+                <span class="ci-step">6</span>
+                <div><code>verifyRoborazziDebug</code><p data-en="Eight screenshot goldens: shelf shell light/dark, 2× font scale, RTL, settings shell, the 840dp tablet navigation rail, plus shelf and skeleton component goldens.">8 张截图金样：书库外壳浅/深色、2 倍字体、RTL、设置页外壳、840dp 平板导航栏，以及书库与骨架组件金样。</p></div>
+              </li>
+              <li class="ci-item">
+                <span class="ci-step">7</span>
+                <div><code>performanceBaseline</code><p data-en="Compares debug and release APK sizes with baseline/apk-size.properties; growth beyond 256 KB fails. Only an explicit -PupdatePerformanceBaseline rewrites the baseline.">对照 <span class="mono">baseline/apk-size.properties</span> 比较 debug / release 体积，超过 256 KB 即失败；仅显式传入 <span class="mono">-PupdatePerformanceBaseline</span> 才回写基线。</p></div>
+              </li>
+            </ol>
+            <p class="ci-emulator" data-en-html="<strong>API 35 x86_64 AOSP emulator</strong>: four instrumentation test classes plus a smoke script cover cold-starting the real MainActivity, ACTION_VIEW import and opening a TXT book, Room notes/bookmarks/progress and backup round-trips, and FTS4 create, search, re-index and delete on the platform SQLite. The release workflow separately verifies the non-debug certificate with apksigner and publishes the APK SHA-256."><strong>API 35 x86_64 AOSP 模拟器</strong>：4 个仪器测试类与冒烟脚本覆盖真实 MainActivity 冷启动、经 ACTION_VIEW 导入 TXT 并打开阅读、Room 笔记/书签/进度与备份往返，以及真实平台 SQLite 上的 FTS4 建表、检索、重索引与删除。发布工作流另以 <span class="mono">apksigner</span> 校验非调试证书，并在 Release 中附上 APK SHA-256。</p>
+          </div>
+        </div>
+      </div>
     </section>
 
-    <!-- ===== 社区 ===== -->
-    <section class="section" id="community">
-        <div class="container">
-            <div class="section-header reveal">
-                <span class="section-tag" data-i18n="community.tag">社区</span>
-                <h2 class="section-title" data-i18n="community.title">一起完善 FlowReader</h2>
-                <p class="section-desc" data-i18n="community.desc">提 Issue 或 PR 之前请先阅读贡献指南；安全漏洞请通过私密渠道报告，切勿开设公开 Issue。</p>
+    <section class="section section--accent" id="download" aria-labelledby="downloadTitle">
+      <div class="wrap">
+        <div class="download-grid">
+          <div class="download-copy">
+            <h2 id="downloadTitle" data-en-html="Keep your next book<br>on your phone.">把下一本书，<br>留在本机。</h2>
+            <p class="download-lead" data-en="Download the official FlowReader v56.8 release APK. The file is served by GitHub Releases, never by this page; check the SHA-256 below before installing if you like.">下载 FlowReader v56.8 的官方 Release APK。文件由 GitHub Releases 提供，不经过本站服务器；安装前可核对下方 SHA-256。</p>
+            <div class="download-actions">
+              <a class="btn btn--light" href="https://github.com/HuZaiGong/flowreader/releases/download/v56.8/app-release.apk">
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16"/></svg>
+                <span data-en="Download v56.8 APK">下载 v56.8 APK</span>
+              </a>
+              <a class="btn btn--outline-light" href="https://github.com/HuZaiGong/flowreader/releases/tag/v56.8" target="_blank" rel="noopener noreferrer" data-en="Release notes">版本说明</a>
+              <a class="download-alt" href="https://github.com/HuZaiGong/flowreader/releases/latest" target="_blank" rel="noopener noreferrer" data-en="Latest release on GitHub">在 GitHub 查看最新版本</a>
             </div>
-            <div class="community-grid">
-                <a href="https://github.com/HuZaiGong/flowreader/blob/main/README.md" target="_blank" rel="noopener" class="community-link reveal">
-                    <div class="community-link-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
-                            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <div class="community-link-title">README（中文）</div>
-                        <div class="community-link-desc" data-i18n="c1.d">项目完整介绍与构建说明</div>
-                    </div>
-                </a>
-                <a href="https://github.com/HuZaiGong/flowreader/blob/main/README_EN.md" target="_blank" rel="noopener" class="community-link reveal">
-                    <div class="community-link-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
-                            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <div class="community-link-title">README (English)</div>
-                        <div class="community-link-desc" data-i18n="c2.d">English project introduction</div>
-                    </div>
-                </a>
-                <a href="https://github.com/HuZaiGong/flowreader/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener" class="community-link reveal">
-                    <div class="community-link-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-                            <circle cx="9" cy="7" r="4"/>
-                            <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
-                            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <div class="community-link-title" data-i18n="c3.t">贡献指南</div>
-                        <div class="community-link-desc" data-i18n="c3.d">环境搭建、CI 门禁与安全红线</div>
-                    </div>
-                </a>
-                <a href="https://github.com/HuZaiGong/flowreader/blob/main/CODE_OF_CONDUCT.md" target="_blank" rel="noopener" class="community-link reveal">
-                    <div class="community-link-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <div class="community-link-title" data-i18n="c4.t">行为准则</div>
-                        <div class="community-link-desc">Contributor Covenant 2.1</div>
-                    </div>
-                </a>
-                <a href="https://github.com/HuZaiGong/flowreader/security/advisories/new" target="_blank" rel="noopener" class="community-link reveal">
-                    <div class="community-link-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <div class="community-link-title" data-i18n="c5.t">安全政策</div>
-                        <div class="community-link-desc" data-i18n="c5.d">私密漏洞报告渠道</div>
-                    </div>
-                </a>
-                <a href="https://github.com/HuZaiGong/flowreader/issues" target="_blank" rel="noopener" class="community-link reveal">
-                    <div class="community-link-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <circle cx="12" cy="12" r="10"/>
-                            <line x1="12" y1="8" x2="12" y2="12"/>
-                            <line x1="12" y1="16" x2="12.01" y2="16"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <div class="community-link-title" data-i18n="c6.t">Issue 反馈</div>
-                        <div class="community-link-desc" data-i18n="c6.d">Bug 报告与功能建议</div>
-                    </div>
-                </a>
+            <dl class="release-facts">
+              <div><dt data-en="Version">版本</dt><dd>v56.8 · versionCode 5680</dd></div>
+              <div><dt data-en="Published">发布日期</dt><dd>2026-12-20</dd></div>
+              <div><dt data-en="Download size">安装包大小</dt><dd>10.86 MiB · 11,385,761 <span data-en="bytes">字节</span></dd></div>
+              <div><dt data-en="Requires">系统要求</dt><dd data-en="Android 8.0+ (minSdk 26)">Android 8.0+（minSdk 26）</dd></div>
+              <div><dt data-en="License">许可证</dt><dd>GPL-3.0</dd></div>
+              <div><dt data-en="Signing">签名</dt><dd data-en="Current v56.8 APK uses the debug key; future releases use the release key verified by apksigner">现有 v56.8 安装包为调试密钥；后续版本使用发布密钥，经 apksigner 校验</dd></div>
+            </dl>
+            <div class="sha-box">
+              <div class="sha-head">
+                <span>APK SHA-256</span>
+                <button class="copy-btn" type="button" id="copySha" data-en="Copy">复制</button>
+              </div>
+              <pre class="sha-code"><code id="shaValue">3f6362cfe031e221daee35b4b2be49d1c2cb90352dce58ad8a3eaa0df8b6a711</code></pre>
+              <p class="copy-status" id="copyStatus" role="status" aria-live="polite"></p>
             </div>
+          </div>
+
+          <aside class="build-card" aria-label="从源码构建" data-en-aria-label="Build from source">
+            <h3 data-en="Build it yourself">从源码构建</h3>
+            <p data-en="You need JDK 17 and Android SDK 35. The wrapper downloads Gradle through a mirror.">需要 JDK 17 与 Android SDK 35；Gradle Wrapper 经镜像下载。</p>
+            <pre class="code-block"><code>git clone https://github.com/HuZaiGong/flowreader.git
+cd flowreader
+./gradlew assembleDebug
+./gradlew testDebugUnitTest</code></pre>
+            <div class="build-links">
+              <a href="https://github.com/HuZaiGong/flowreader" target="_blank" rel="noopener noreferrer" data-en="Source code">源代码</a>
+              <a href="https://github.com/HuZaiGong/flowreader/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer" data-en="Contributing">贡献指南</a>
+              <a href="https://github.com/HuZaiGong/flowreader/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" data-en="Security policy">安全策略</a>
+              <a href="https://github.com/HuZaiGong/flowreader/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" data-en="Changelog">变更日志</a>
+            </div>
+            <p class="build-note" data-en="Release builds use the keystore.properties file at the repository root (already git-ignored). Without one, the build falls back to debug signing so any clone stays testable.">发布构建读取仓库根目录的 <span class="mono">keystore.properties</span>（已被 git 忽略）；未配置时回退至调试签名，保证任意克隆都能构建自测。</p>
+          </aside>
         </div>
+      </div>
     </section>
+  </main>
 
-    <!-- ===== 页脚 ===== -->
-    <footer class="footer">
-        <p class="footer-text" data-i18n="footer.1">FlowReader · 基于 GNU GPL-3.0 开源</p>
-        <p class="footer-text">Made with ❤️ by HuZaiGong</p>
-        <p class="footer-text" data-i18n="footer.2">本页面不使用任何统计脚本</p>
-    </footer>
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="30 30 48 48" focusable="false"><g transform="translate(27 27) scale(.5)" fill="currentColor"><path d="M54,18c-4.42,0-8,3.58-8,8v56c0,4.42,3.58,8,8,8s8-3.58,8-8V26c0-4.42-3.58-8-8-8z"/><path d="M20,24v56c0,4.42,3.58,8,8,8h28V16H28c-4.42,0-8,3.58-8,8z"/><path d="M80,16v64h-28V16h28zM56,16v64h-4V16h4z"/></g></svg>
+          </span>
+          <div>
+            <strong>FlowReader · 心流阅读</strong>
+            <span data-en="Offline-first ebook reader for Android">离线优先的 Android 电子书阅读器</span>
+          </div>
+        </div>
+        <nav class="footer-links" aria-label="页脚链接" data-en-aria-label="Footer links">
+          <a href="https://github.com/HuZaiGong/flowreader" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/HuZaiGong/flowreader/releases" target="_blank" rel="noopener noreferrer" data-en="Releases">版本发布</a>
+          <a href="https://github.com/HuZaiGong/flowreader/blob/main/README.md" target="_blank" rel="noopener noreferrer" data-en="Documentation">项目文档</a>
+          <a href="https://github.com/HuZaiGong/flowreader/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" data-en="Security">安全</a>
+          <a href="https://github.com/HuZaiGong/flowreader/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" data-en="License">许可证</a>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <p data-en="© 2026 HuZaiGong · GPL-3.0 · No cookies, no analytics, no external fonts or scripts on this page.">© 2026 HuZaiGong · GPL-3.0 · 本页无 Cookie、无统计、无外部字体或脚本。</p>
+        <p data-en="FlowReader v56.8 · Site last synced 2026-12-26">FlowReader v56.8 · 页面同步于 2026-12-26</p>
+      </div>
+    </div>
+  </footer>
 
-    <script>
-        // ===== 双语文案 =====
-        var I18N = {
-            'page.title': {
-                zh: 'FlowReader 心流阅读 — 离线优先的 Android 电子书阅读器',
-                en: 'FlowReader — Offline-first Android e-book reader'
-            },
-            'nav.privacy': { zh: '隐私优先', en: 'Privacy' },
-            'nav.formats': { zh: '支持格式', en: 'Formats' },
-            'nav.features': { zh: '核心功能', en: 'Features' },
-            'nav.tech': { zh: '技术栈', en: 'Tech' },
-            'nav.community': { zh: '社区', en: 'Community' },
-            'hero.badge': {
-                zh: '开源 · GPL-3.0',
-                en: 'Open source · GPL-3.0'
-            },
-            'hero.title': {
-                zh: '离线优先的阅读<br>只属于<span class="grad">你和你的书</span>',
-                en: 'Offline-first reading,<br>just <span class="grad">you and your books</span>'
-            },
-            'hero.desc': {
-                zh: 'FlowReader 是一款 Android 电子书阅读器：没有账号，没有云同步，没有遥测 —— 书和阅读数据只留在这台设备上。',
-                en: 'FlowReader is an Android e-book reader with no accounts, no cloud sync and no telemetry — your books and reading data stay on this device, period.'
-            },
-            'stat.formats': { zh: '支持格式', en: 'Formats' },
-            'stat.langs': { zh: '界面语言', en: 'UI languages' },
-            'stat.perm': { zh: '系统权限', en: 'Permission' },
-            'stat.track': { zh: '数据上报', en: 'Tracking' },
-            'hero.btn1': { zh: '探索功能', en: 'Explore features' },
-            'hero.btn2': { zh: 'GitHub 仓库', en: 'GitHub repository' },
-            'privacy.tag': { zh: '隐私优先', en: 'Privacy first' },
-            'privacy.title': {
-                zh: '这些「不做」，是写进架构的硬约束',
-                en: 'What we refuse to build — hard constraints, not features'
-            },
-            'privacy.desc': {
-                zh: '离线优先与隐私不是功能宣传，而是架构级约束 —— 它们决定代码怎么写，而不是等以后再说。',
-                en: 'Offline-first and privacy are not marketing points here — they are architectural constraints that shape how the code is written.'
-            },
-            'privacy.1.t': { zh: '无账号，无云同步', en: 'No accounts, no cloud sync' },
-            'privacy.1.d': {
-                zh: '阅读进度、笔记、统计只存在这台设备上。没有账号体系，没有同步，数据不会以任何形式离开设备。',
-                en: 'Progress, notes and statistics exist only on this device. No account system, no sync — your data never leaves.'
-            },
-            'privacy.2.t': { zh: '只申请一个权限', en: 'A single permission' },
-            'privacy.2.d': {
-                zh: '全应用仅一个 INTERNET 权限，只供局域网 OPDS 书目与局域网备份互传使用，其余功能全部离线。',
-                en: 'The whole app requests one INTERNET permission, used only for LAN OPDS catalogs and LAN backup transfer. Everything else works offline.'
-            },
-            'privacy.3.t': { zh: '无遥测，无崩溃上报', en: 'No telemetry, no crash reporting' },
-            'privacy.3.d': {
-                zh: '没有统计 SDK，没有崩溃收集。遇到问题时，由你决定是否随报告提供日志。',
-                en: 'No analytics SDKs, no crash collection. If something breaks, you decide whether to share logs with your report.'
-            },
-            'privacy.4.t': { zh: '全应用无 WebView', en: 'No WebView anywhere' },
-            'privacy.4.d': {
-                zh: '导入路径处处设上限并防 zip-slip；FTS 查询与 HTML / Markdown 导出一律转义；审计门禁禁止新增 !!。',
-                en: 'Import paths are capped and zip-slip-proof; FTS queries and HTML / Markdown export are always escaped; the audit gate forbids new !!.'
-            },
-            'formats.tag': { zh: '支持格式', en: 'Supported formats' },
-            'formats.title': {
-                zh: '七类格式，一条受限导入管线',
-                en: 'Seven formats, one restricted import pipeline'
-            },
-            'formats.desc': {
-                zh: '单本或批量导入；系统「用其他应用打开」也走同一条管线，且只消费一次，配置变更不会重复导入。',
-                en: 'Import one book or many; the system "Open with other app" path uses the same pipeline and is consumed exactly once — configuration changes never re-import.'
-            },
-            'formats.note': {
-                zh: 'FB2 与 MOBI 为只读导入，导入时像 EPUB 一样切分章节；带 DRM 的 MOBI / AZW 直接拒绝，不做任何解密。漫画支持单张图片与纯图片 ZIP / CBZ 包。',
-                en: 'FB2 and MOBI are imported read-only, chaptered like EPUB at import time; DRM-protected MOBI / AZW is rejected outright with no decryption. Comics: single images and image-only ZIP / CBZ archives.'
-            },
-            'features.tag': { zh: '核心功能', en: 'Core features' },
-            'features.title': { zh: '为长读打造', en: 'Built for long reading sessions' },
-            'features.desc': {
-                zh: '从导入到笔记，从排版到统计，每一步都为沉浸阅读设计。',
-                en: 'From import to notes, from typography to statistics — every step is designed for immersive reading.'
-            },
-            'f1.t': { zh: '书库与书单', en: 'Library & reading lists' },
-            'f1.d': {
-                zh: '批量导入、四种排序、网格／列表双视图与「继续阅读」大卡；作者、简介、封面、标签可编辑，自建书单归类。',
-                en: 'Batch import, four sort orders, grid/list views and a "Continue reading" card; editable author, description, cover and tags, plus custom reading lists.'
-            },
-            'f2.t': { zh: '全库全文搜索', en: 'Whole-library full-text search' },
-            'f2.d': {
-                zh: '基于 SQLite FTS5 的跨书检索，书名与章节两段结果，分页加载加搜索历史；书内搜索同样可用。',
-                en: 'Cross-book search on SQLite FTS5 with title and chapter results, paged loading and search history; in-book search included.'
-            },
-            'f3.t': { zh: '12 套阅读色板', en: '12 reading palettes' },
-            'f3.d': {
-                zh: '纸白到纯黑，全部通过 WCAG AA 正文对比度自动断言；自定义背景／文字色也带同样的对比度校验。',
-                en: 'From paper white to pure black, every palette is asserted against WCAG AA body-text contrast; custom background/text colors get the same checks.'
-            },
-            'f4.t': { zh: '排版与翻页', en: 'Typography & paging' },
-            'f4.d': {
-                zh: '12–32sp 字号、行距段距、首行缩进、外部字体；滑动、真实分页、无动画跳转三种翻页，手势全可配且真实生效。',
-                en: '12–32sp sizes, line/paragraph spacing, first-line indent, external fonts; slide, true pagination or instant jump — gestures fully configurable and actually effective.'
-            },
-            'f5.t': { zh: '选中与笔记', en: 'Selection & notes' },
-            'f5.d': {
-                zh: '长按原生选中，5 色高亮加想法备注，选中范围与章节原文精确对应；笔记可导出 Markdown / HTML / 纯文本。',
-                en: 'Native long-press selection, 5-color highlights with thought notes, exact mapping to source text; export notes as Markdown / HTML / plain text.'
-            },
-            'f6.t': { zh: '阅读统计', en: 'Reading statistics' },
-            'f6.d': {
-                zh: '按日记录时长、页数与速度：趋势柱状图、周报月报、最快阅读日，支持每日／每周／每月阅读目标。',
-                en: 'Daily time, pages and speed: trend charts, weekly/monthly reports, fastest reading day, and custom daily/weekly/monthly goals.'
-            },
-            'f7.t': { zh: '局域网 OPDS 与互传', en: 'LAN OPDS & transfer' },
-            'f7.d': {
-                zh: '只连内网 OPDS 书目，私有网段之外一律不可达，每次重定向都重新校验；同 WiFi 设备直传备份，随机令牌保护。',
-                en: 'LAN OPDS catalogs only — hosts outside private ranges are unreachable and every redirect is re-validated; device-to-device backup transfer on the same WiFi, guarded by a random token.'
-            },
-            'f8.t': { zh: '备份与更多', en: 'Backup & more' },
-            'f8.d': {
-                zh: '备份导入是单个原子事务（上限 200MB）；另有 TTS 朗读、专注模式、定时夜间模式、护眼提醒、主屏 Widget 与决策转盘。',
-                en: 'Backup import is a single atomic transaction (200MB cap); plus TTS read-aloud, focus mode, scheduled night mode, eye-care reminders, a home-screen widget and the decision wheel.'
-            },
-            'tech.tag': { zh: '技术栈', en: 'Tech stack' },
-            'tech.title': { zh: '现代 Android 技术栈', en: 'A modern Android stack' },
-            'tech.desc': {
-                zh: 'Jetpack 全家桶加多模块 Clean Architecture，六项 CI 门禁把关每一次提交。',
-                en: 'Jetpack end-to-end plus multi-module Clean Architecture, with six CI gates watching every change.'
-            },
-            't1.d': { zh: '声明式 UI，FlowTheme 设计系统', en: 'Declarative UI with the FlowTheme design system' },
-            't2.d': { zh: '不可变 StateFlow，单向数据流', en: 'Immutable StateFlow, unidirectional data flow' },
-            't3.d': { zh: '依赖注入，模块化装配', en: 'Dependency injection across modules' },
-            't4.d': { zh: '业务库与全文索引库双库持久化', en: 'Dual persistence: app DB plus full-text index' },
-            't5.t': { zh: '多模块架构', en: 'Multi-module architecture' },
-            't5.d': { zh: ':app / :core / :data / :domain / :feature:*，严格依赖方向', en: ':app / :core / :data / :domain / :feature:* with strict dependency direction' },
-            't6.d': { zh: '截图回归测试纳入 CI 门禁', en: 'Screenshot regression gated in CI' },
-            't7.t': { zh: '六项 CI 门禁', en: 'Six CI gates' },
-            't7.d': { zh: '样式、单测、覆盖广度、编译、截图、体积基线', en: 'Style, tests, coverage breadth, build, screenshots, size baseline' },
-            't8.t': { zh: '9 种界面语言', en: '9 UI languages' },
-            't8.d': { zh: '应用内即时切换：中、英、日、韩、德、西、法、葡、俄', en: 'Switch in-app on the fly: zh, en, ja, ko, de, es, fr, pt, ru' },
-            'community.tag': { zh: '社区', en: 'Community' },
-            'community.title': { zh: '一起完善 FlowReader', en: 'Help make FlowReader better' },
-            'community.desc': {
-                zh: '提 Issue 或 PR 之前请先阅读贡献指南；安全漏洞请通过私密渠道报告，切勿开设公开 Issue。',
-                en: 'Please read the contributing guide before opening an issue or PR; report security vulnerabilities privately — never as a public issue.'
-            },
-            'c1.d': { zh: '项目完整介绍与构建说明', en: '完整介绍（中文）' },
-            'c2.d': { zh: 'English project introduction', en: 'Full project introduction' },
-            'c3.t': { zh: '贡献指南', en: 'Contributing guide' },
-            'c3.d': { zh: '环境搭建、CI 门禁与安全红线', en: 'Setup, CI gates and security constraints' },
-            'c4.t': { zh: '行为准则', en: 'Code of Conduct' },
-            'c5.t': { zh: '安全政策', en: 'Security policy' },
-            'c5.d': { zh: '私密漏洞报告渠道', en: 'Private vulnerability reporting' },
-            'c6.t': { zh: 'Issue 反馈', en: 'Issue tracker' },
-            'c6.d': { zh: 'Bug 报告与功能建议', en: 'Bug reports & feature requests' },
-            'footer.1': { zh: 'FlowReader · 基于 GNU GPL-3.0 开源', en: 'FlowReader · Licensed under GNU GPL-3.0' },
-            'footer.2': { zh: '本页面不使用任何统计脚本', en: 'This page runs no analytics' }
-        };
-
-        // ===== 语言切换 =====
-        var langBtn = document.getElementById('langBtn');
-
-        function applyLang(lang) {
-            document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
-            document.querySelectorAll('[data-i18n]').forEach(function (el) {
-                var entry = I18N[el.getAttribute('data-i18n')];
-                if (entry && entry[lang] !== undefined) {
-                    el.innerHTML = entry[lang];
-                }
-            });
-            document.title = I18N['page.title'][lang];
-            langBtn.textContent = lang === 'zh' ? 'EN' : '中文';
-            try { localStorage.setItem('fr-lang', lang); } catch (e) { /* 隐私模式下忽略 */ }
-        }
-
-        var savedLang = 'zh';
-        try { savedLang = localStorage.getItem('fr-lang') || 'zh'; } catch (e) { /* ignore */ }
-        applyLang(savedLang);
-
-        langBtn.addEventListener('click', function () {
-            applyLang(document.documentElement.lang === 'zh-CN' ? 'en' : 'zh');
-        });
-
-        // ===== 导航栏滚动效果 =====
-        var navbar = document.getElementById('navbar');
-        window.addEventListener('scroll', function () {
-            navbar.classList.toggle('scrolled', window.scrollY > 50);
-        });
-
-        // ===== 移动端菜单 =====
-        var menuBtn = document.getElementById('menuBtn');
-        var navLinks = document.getElementById('navLinks');
-        menuBtn.addEventListener('click', function () {
-            navLinks.classList.toggle('open');
-        });
-        navLinks.querySelectorAll('a').forEach(function (a) {
-            a.addEventListener('click', function () { navLinks.classList.remove('open'); });
-        });
-
-        // ===== 滚动显现动画 =====
-        var observer = new IntersectionObserver(function (entries) {
-            entries.forEach(function (entry) {
-                if (entry.isIntersecting) {
-                    entry.target.classList.add('active');
-                }
-            });
-        }, { threshold: 0.1 });
-
-        document.querySelectorAll('.reveal').forEach(function (el) { observer.observe(el); });
-
-        // ===== 版本号自动匹配：同源读取 CHANGELOG.md，解析最新的版本标题 =====
-        // 发布新版本只需更新 CHANGELOG.md，页面无需再改；拉取失败时静默降级为不显示版本号
-        fetch('CHANGELOG.md', { cache: 'no-cache' })
-            .then(function (res) { return res.ok ? res.text() : ''; })
-            .then(function (text) {
-                var match = text.match(/^##\s*\[?v?(\d+(?:\.\d+)+)\]?/m);
-                if (match) {
-                    document.getElementById('heroVersion').textContent = ' · v' + match[1];
-                }
-            })
-            .catch(function () { /* ignore */ });
-    </script>
+  <script src="assets/site.js"></script>
 </body>
 </html>
