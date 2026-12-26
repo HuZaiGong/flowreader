@@ -17,17 +17,6 @@ on:
       - '.github/scripts/android-smoke.sh'
   pull_request:
     branches: [main]
-    paths:
-      - 'app/**'
-      - 'core/**'
-      - 'data/**'
-      - 'domain/**'
-      - 'feature/**'
-      - 'gradle/**'
-      - '*.gradle.kts'
-      - 'gradle.properties'
-      - '.github/workflows/android-emulator.yml'
-      - '.github/scripts/android-smoke.sh'
 
 concurrency:
   group: android-emulator-${{ github.ref }}
