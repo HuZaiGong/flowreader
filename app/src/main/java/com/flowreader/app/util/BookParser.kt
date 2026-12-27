@@ -20,6 +20,8 @@ import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 import java.io.*
 import java.util.Locale
+import java.util.UUID
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import javax.inject.Inject
@@ -74,6 +76,22 @@ class BookParser @Inject constructor(
      */
     private val maxMetadataBytes = 4L * 1024 * 1024
 
+    /** EPUB image extraction limits: a zip bomb must not fill internal storage. */
+    private val maxEpubImages = 1_000
+    private val maxEpubTotalImageBytes = maxContainerBytes
+    private val maxEpubTotalTextBytes = maxWholeFileBytes
+    private val maxEpubChapters = 20_000
+    private val maxEpubArchiveEntries = 50_000
+    private val maxHtmlNestingDepth = 100
+
+    private data class EpubManifestItem(
+        val id: String,
+        val href: String,
+        val archivePath: String?,
+        val mediaType: String,
+        val properties: String
+    )
+
     suspend fun parseBook(uri: Uri): Result<BookParseResult> = withContext(Dispatchers.IO) {
         try {
             val inputStream = context.contentResolver.openInputStream(uri)
@@ -84,13 +102,7 @@ class BookParser @Inject constructor(
             val fileSize = getFileSize(uri)
 
             when (format) {
-                BookFormat.EPUB -> {
-                    val coverInputStream = context.contentResolver.openInputStream(uri)
-                        ?: inputStream
-                    val coverPath = extractEpubCover(coverInputStream, fileName.removeSuffix(".epub"))
-                    val result = parseEpubStream(inputStream, fileName, fileSize)
-                    result.map { it.copy(book = it.book.copy(coverPath = coverPath)) }
-                }
+                BookFormat.EPUB -> parseEpubStream(inputStream, fileName, fileSize)
                 BookFormat.TXT -> parseTxtStream(inputStream, fileName, fileSize)
                 BookFormat.MARKDOWN -> parseMarkdownStream(inputStream, fileName, fileSize)
                 BookFormat.PDF -> {
@@ -222,6 +234,96 @@ class BookParser @Inject constructor(
 
         private const val BUFFER_SIZE = 8192
 
+        private val RASTER_IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
+
+        /**
+         * Resolves an EPUB href against the archive directory containing the referring document.
+         * Handles URL-encoded names, fragments/queries, `.`/`..` segments, and rejects paths that
+         * escape the archive root. Manifest hrefs are relative to the OPF; chapter image `src`
+         * values are relative to the XHTML file, which is why both used to fail to match.
+         */
+        internal fun resolveEpubPath(baseDir: String, href: String): String? {
+            val decoded = decodeEpubHrefPath(href).replace('\\', '/')
+            if (decoded.isBlank() || decoded.startsWith("/")) return null
+            val normalizedBase = baseDir.replace('\\', '/').trim('/')
+            val combined = if (normalizedBase.isEmpty()) decoded else "$normalizedBase/$decoded"
+            return normalizeArchivePath(combined)
+        }
+
+        private fun decodeEpubHrefPath(href: String): String {
+            val end = href.indexOfFirst { it == '#' || it == '?' }
+            val raw = if (end >= 0) href.substring(0, end) else href
+            if ('%' !in raw) return raw
+            val result = StringBuilder(raw.length)
+            val bytes = ByteArrayOutputStream()
+            fun flushBytes() {
+                if (bytes.size() > 0) {
+                    result.append(String(bytes.toByteArray(), Charsets.UTF_8))
+                    bytes.reset()
+                }
+            }
+            var i = 0
+            while (i < raw.length) {
+                val ch = raw[i]
+                if (ch == '%' && i + 2 < raw.length) {
+                    val high = Character.digit(raw[i + 1], 16)
+                    val low = Character.digit(raw[i + 2], 16)
+                    if (high >= 0 && low >= 0) {
+                        bytes.write((high shl 4) or low)
+                        i += 3
+                        continue
+                    }
+                }
+                flushBytes()
+                result.append(ch)
+                i++
+            }
+            flushBytes()
+            return result.toString()
+        }
+
+        private fun normalizeArchivePath(path: String): String? {
+            val normalized = path.replace('\\', '/')
+            if (normalized.isEmpty() || normalized.startsWith("/")) return null
+            val segments = ArrayDeque<String>()
+            for (segment in normalized.split('/')) {
+                when (segment) {
+                    "", "." -> Unit
+                    ".." -> {
+                        if (segments.isEmpty()) return null
+                        segments.removeLast()
+                    }
+                    else -> segments.addLast(segment)
+                }
+            }
+            return if (segments.isEmpty()) null else segments.joinToString("/")
+        }
+
+        internal fun epubImageExtension(href: String, mediaType: String): String {
+            val path = decodeEpubHrefPath(href)
+            val ext = path.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            if (ext in RASTER_IMAGE_EXTENSIONS) return ext
+            return when (mediaType.substringBefore(';').trim().lowercase(Locale.ROOT)) {
+                "image/jpeg", "image/jpg" -> "jpg"
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                "image/gif" -> "gif"
+                "image/bmp", "image/x-ms-bmp" -> "bmp"
+                "image/svg+xml" -> "svg"
+                else -> if (ext.length in 1..5 && ext.all { it.isLetterOrDigit() }) ext else "img"
+            }
+        }
+
+        internal fun isRenderableEpubImage(href: String, mediaType: String): Boolean {
+            val normalizedMediaType = mediaType.substringBefore(';').trim()
+            val extension = epubImageExtension(href, mediaType)
+            if (extension == "svg" || normalizedMediaType.equals("image/svg+xml", ignoreCase = true)) {
+                return false
+            }
+            if (normalizedMediaType.startsWith("image/", ignoreCase = true)) return true
+            return extension in RASTER_IMAGE_EXTENSIONS
+        }
+
         /**
          * Reads the whole stream into memory up to [limit] bytes; null when the stream is larger
          * (the caller then skips the entry or fails the parse with a clear message).
@@ -308,80 +410,211 @@ class BookParser @Inject constructor(
     }
 
     private fun parseEpubStream(inputStream: InputStream, fileName: String, fileSize: Long): Result<BookParseResult> {
-        val tempFile = File(context.cacheDir, "temp_epub_parse_${System.currentTimeMillis()}.zip")
+        val tempFile = File.createTempFile("temp_epub_parse_", ".zip", context.cacheDir)
+        var imageDir: File? = null
         return try {
             // Capped copy: the per-entry limits below only apply once the archive is on disk, so an
             // unbounded copy here was the way to fill the disk regardless of them.
             val copied = inputStream.use { input -> copyCapped(input, tempFile, maxContainerBytes) }
             if (copied < 0) {
-                tempFile.delete()
                 return Result.failure(Exception("文件过大：EPUB 超过 ${maxContainerBytes / 1024 / 1024}MB 上限"))
             }
 
-            val title = fileName.removeSuffix(".epub")
+            val title = fileName.removeSuffixIgnoreCase(".epub")
             val chapters = mutableListOf<Chapter>()
             var author = "未知作者"
             var description = ""
+            var coverPath: String? = null
 
             ZipFile(tempFile).use { zip ->
-                val containerEntry = zip.getEntry("META-INF/container.xml")
-                    ?: return@use
+                // Index archive entries by a normalized path so hrefs can resolve case-insensitively
+                // when unambiguous. Case-insensitive lookup is read-only; writes below always use
+                // generated names inside our own directory.
+                val entriesByPath = mutableMapOf<String, ZipEntry>()
+                val entriesByLowerPath = mutableMapOf<String, ZipEntry>()
+                val ambiguousLowerPaths = mutableSetOf<String>()
+                var archiveEntryCount = 0
+                zip.entries().asSequence().filter { !it.isDirectory }.forEach { entry ->
+                    archiveEntryCount++
+                    if (archiveEntryCount > maxEpubArchiveEntries) {
+                        throw IllegalArgumentException("EPUB 条目过多")
+                    }
+                    val normalized = normalizeArchivePath(entry.name) ?: return@forEach
+                    if (normalized !in entriesByPath) entriesByPath[normalized] = entry
+                    val lower = normalized.lowercase(Locale.ROOT)
+                    if (lower !in ambiguousLowerPaths) {
+                        val existing = entriesByLowerPath[lower]
+                        if (existing == null) {
+                            entriesByLowerPath[lower] = entry
+                        } else if (normalizeArchivePath(existing.name) != normalized) {
+                            entriesByLowerPath.remove(lower)
+                            ambiguousLowerPaths.add(lower)
+                        }
+                    }
+                }
+                fun findEntry(path: String): ZipEntry? {
+                    entriesByPath[path]?.let { return it }
+                    val lower = path.lowercase(Locale.ROOT)
+                    return if (lower in ambiguousLowerPaths) null else entriesByLowerPath[lower]
+                }
+
+                val containerEntry = findEntry("META-INF/container.xml") ?: return@use
                 // container.xml and the OPF are small by spec, but "by spec" is exactly what a
                 // hostile archive ignores — both are entries an attacker fully controls.
-                val containerText = readCappedText(zip.getInputStream(containerEntry), maxMetadataBytes) ?: return@use
+                val containerText = zip.getInputStream(containerEntry).use {
+                    readCappedText(it, maxMetadataBytes)
+                } ?: return@use
                 val containerXml = Jsoup.parse(containerText)
-                val opfPath = containerXml.select("rootfile").attr("full-path")
-                if (opfPath.isBlank()) return@use
+                val opfPath = resolveEpubPath(
+                    "",
+                    containerXml.select("rootfile").firstOrNull()?.attr("full-path").orEmpty()
+                ) ?: return@use
 
-                val opfEntry = zip.getEntry(opfPath) ?: return@use
-                val opfText = readCappedText(zip.getInputStream(opfEntry), maxMetadataBytes) ?: return@use
+                val opfEntry = findEntry(opfPath) ?: return@use
+                val opfText = zip.getInputStream(opfEntry).use { readCappedText(it, maxMetadataBytes) } ?: return@use
                 val opfDoc = Jsoup.parse(opfText)
 
                 opfDoc.select("creator").firstOrNull()?.let { author = it.text() }
                 opfDoc.select("description").firstOrNull()?.let { description = it.text() }
 
-                val opfBaseDir = opfPath.substringBeforeLast("/", "")
+                val opfBaseDir = opfPath.substringBeforeLast('/', "")
+                val manifestItems = opfDoc.select("manifest > item").map { item ->
+                    val href = item.attr("href")
+                    EpubManifestItem(
+                        id = item.attr("id"),
+                        href = href,
+                        archivePath = resolveEpubPath(opfBaseDir, href),
+                        mediaType = item.attr("media-type"),
+                        properties = item.attr("properties")
+                    )
+                }
                 val itemMap = mutableMapOf<String, String>()
-                opfDoc.select("manifest > item").forEach { item ->
-                    val itemId = item.attr("id")
-                    val href = item.attr("href")
-                    itemMap[itemId] = if (opfBaseDir.isNotEmpty()) "$opfBaseDir/$href" else href
+                manifestItems.forEach { item ->
+                    val path = item.archivePath
+                    if (item.id.isNotEmpty() && path != null) itemMap[item.id] = path
                 }
+                val spineRefs = opfDoc.select("spine > itemref").mapNotNull { ref -> itemMap[ref.attr("idref")] }
 
-                val spineRefs = mutableListOf<String>()
-                opfDoc.select("spine > itemref").forEach { ref ->
-                    val refId = ref.attr("idref")
-                    itemMap[refId]?.let { spineRefs.add(it) }
-                }
+                val savedImages = mutableMapOf<String, String>()
+                val savedImagesByLowerPath = mutableMapOf<String, String>()
+                val ambiguousSavedImages = mutableSetOf<String>()
+                var imageCount = 0
+                var totalImageBytes = 0L
 
-                val imageDir = File(context.cacheDir, "epub_images_${System.currentTimeMillis()}")
-                imageDir.mkdirs()
-                val imageHrefs = mutableMapOf<String, String>()
-                opfDoc.select("manifest > item").forEach { item ->
-                    val href = item.attr("href")
-                    val mediaType = item.attr("media-type")
-                    if (mediaType.startsWith("image/")) {
-                        val entryPath = if (opfBaseDir.isNotEmpty()) "$opfBaseDir/$href" else href
-                        val imageEntry = zip.getEntry(entryPath)
-                        if (imageEntry != null) {
-                            val imageBytes = readCappedBytes(zip.getInputStream(imageEntry), maxSingleImageBytes) ?: return@forEach
-                            val fileName = "img_${href.replace("/", "_").replace("\\", "_")}"
-                            val imageFile = File(imageDir, fileName)
-                            FileOutputStream(imageFile).use { it.write(imageBytes) }
-                            imageHrefs[href] = imageFile.absolutePath
+                fun saveImage(archivePath: String, href: String, mediaType: String, entry: ZipEntry): String? {
+                    savedImages[archivePath]?.let { return it }
+                    if (imageCount >= maxEpubImages) return null
+                    val remaining = maxEpubTotalImageBytes - totalImageBytes
+                    if (remaining <= 0) return null
+                    val limit = minOf(maxSingleImageBytes, remaining)
+                    val bytes = zip.getInputStream(entry).use { readCappedBytes(it, limit) }
+                    if (bytes == null) {
+                        // Charge the attempted budget: repeated zip-bomb entries must exhaust the
+                        // cap instead of each decompressing up to 24MB forever.
+                        totalImageBytes += limit
+                        return null
+                    }
+                    if (bytes.isEmpty()) return null
+                    val directory = imageDir ?: run {
+                        val parent = File(context.filesDir, "epub_images")
+                        if (!parent.exists() && !parent.mkdirs() && !parent.isDirectory) return null
+                        val created = File(parent, "book_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}")
+                        if (!created.mkdirs() && !created.isDirectory) return null
+                        imageDir = created
+                        created
+                    }
+                    val extension = epubImageExtension(href, mediaType)
+                    val target = File(directory, "img_${imageCount}.$extension")
+                    try {
+                        FileOutputStream(target).use { it.write(bytes) }
+                    } catch (e: Exception) {
+                        target.delete()
+                        return null
+                    }
+                    imageCount++
+                    totalImageBytes += bytes.size
+                    val absolutePath = target.absolutePath
+                    savedImages[archivePath] = absolutePath
+                    val actualPath = normalizeArchivePath(entry.name)
+                    if (actualPath != null && actualPath != archivePath) {
+                        savedImages.putIfAbsent(actualPath, absolutePath)
+                    }
+                    listOfNotNull(archivePath, actualPath).distinct().forEach { key ->
+                        val lower = key.lowercase(Locale.ROOT)
+                        if (lower !in ambiguousSavedImages) {
+                            val existing = savedImagesByLowerPath[lower]
+                            if (existing == null) {
+                                savedImagesByLowerPath[lower] = absolutePath
+                            } else if (existing != absolutePath) {
+                                savedImagesByLowerPath.remove(lower)
+                                ambiguousSavedImages.add(lower)
+                            }
                         }
+                    }
+                    return absolutePath
+                }
+
+                manifestItems.forEach { item ->
+                    val archivePath = item.archivePath ?: return@forEach
+                    if (!isRenderableEpubImage(item.href, item.mediaType)) return@forEach
+                    val imageEntry = findEntry(archivePath) ?: return@forEach
+                    saveImage(archivePath, item.href, item.mediaType, imageEntry)
+                }
+
+                // Prefer the EPUB3 cover-image property, then EPUB2 <meta name="cover">, then a
+                // conventional cover id/href. All candidates share the same extracted image store.
+                val coverMetaId = opfDoc.select("meta[name=cover]").firstOrNull()?.attr("content")
+                val coverCandidates = listOf(
+                    manifestItems.firstOrNull { item ->
+                        item.properties.split(Regex("\\s+")).any { it == "cover-image" }
+                    },
+                    coverMetaId?.takeIf { it.isNotBlank() }?.let { id -> manifestItems.firstOrNull { it.id == id } },
+                    manifestItems.firstOrNull { item ->
+                        item.id.contains("cover", ignoreCase = true) || item.href.contains("cover", ignoreCase = true)
+                    }
+                )
+                coverPath = coverCandidates.asSequence()
+                    .filterNotNull()
+                    .mapNotNull { item -> item.archivePath?.let { savedImages[it] } }
+                    .firstOrNull()
+                if (coverPath == null) {
+                    val fallback = entriesByPath.entries.firstOrNull { (path, _) ->
+                        path.contains("cover", ignoreCase = true) && isRenderableEpubImage(path, "")
+                    }
+                    if (fallback != null) {
+                        val normalizedPath = normalizeArchivePath(fallback.key) ?: fallback.key
+                        coverPath = saveImage(normalizedPath, fallback.key, "", fallback.value)
                     }
                 }
 
                 var chapterIndex = 0
-                for (href in spineRefs) {
-                    val entry = zip.getEntry(href) ?: continue
-                    val htmlText = readCappedText(zip.getInputStream(entry), maxChapterReadBytes) ?: continue
+                var totalChapterBytes = 0L
+                for (chapterPath in spineRefs) {
+                    if (chapters.size >= maxEpubChapters) break
+                    val remainingText = maxEpubTotalTextBytes - totalChapterBytes
+                    if (remainingText <= 0) break
+                    val entry = findEntry(chapterPath) ?: continue
+                    val limit = minOf(maxChapterReadBytes, remainingText)
+                    val htmlBytes = zip.getInputStream(entry).use { readCappedBytes(it, limit) }
+                    if (htmlBytes == null) {
+                        totalChapterBytes += limit
+                        continue
+                    }
+                    totalChapterBytes += htmlBytes.size
+                    val htmlText = htmlBytes.toString(Charsets.UTF_8)
                     val htmlDoc = Jsoup.parse(htmlText)
                     htmlDoc.outputSettings().syntax(org.jsoup.nodes.Document.OutputSettings.Syntax.xml)
                     htmlDoc.select("script, style, nav").remove()
 
-                    val bodyText = htmlToFormattedText(htmlDoc.body(), imageHrefs).trim()
+                    val chapterBaseDir = chapterPath.substringBeforeLast('/', "")
+                    val bodyText = htmlToFormattedText(
+                        element = htmlDoc.body(),
+                        resolveImage = { archivePath ->
+                            savedImages[archivePath]
+                                ?: savedImagesByLowerPath[archivePath.lowercase(Locale.ROOT)]
+                        },
+                        baseDir = chapterBaseDir
+                    ).trim()
                     if (bodyText.isBlank()) continue
 
                     val chapterTitle = htmlDoc.select("title").firstOrNull()?.text()
@@ -398,6 +631,8 @@ class BookParser @Inject constructor(
             }
 
             if (chapters.isEmpty()) {
+                imageDir?.deleteRecursively()
+                imageDir = null
                 return Result.failure(Exception("未找到可解析的章节内容"))
             }
 
@@ -407,7 +642,7 @@ class BookParser @Inject constructor(
                         title = title,
                         author = author,
                         filePath = "",
-                        coverPath = null,
+                        coverPath = coverPath,
                         description = description,
                         fileSize = fileSize,
                         format = BookFormat.EPUB,
@@ -417,60 +652,12 @@ class BookParser @Inject constructor(
                 )
             )
         } catch (e: Exception) {
+            imageDir?.deleteRecursively()
             Result.failure(e)
         } finally {
             // Every exit path deletes it, including the early failure returns above. Before v56.6.2
             // only the success path did, so a malformed EPUB left its full-size copy in cacheDir on
             // each attempt.
-            tempFile.delete()
-        }
-    }
-
-    private fun extractEpubCover(inputStream: InputStream, bookTitle: String): String? {
-        val tempFile = File(context.cacheDir, "temp_epub_${System.currentTimeMillis()}.zip")
-        return try {
-            val copied = inputStream.use { input -> copyCapped(input, tempFile, maxContainerBytes) }
-            if (copied < 0) return null
-
-            ZipInputStream(FileInputStream(tempFile)).use { zipInput ->
-                var entry = zipInput.nextEntry
-                var coverImage: ByteArray? = null
-                var coverName: String? = null
-
-                while (entry != null) {
-                    val lowerName = entry.name.lowercase()
-                    if (lowerName.contains("cover") && (lowerName.endsWith(".jpg") || lowerName.endsWith(".png") || lowerName.endsWith(".jpeg"))) {
-                        // A cover is an image like any other: hold it to the same 24MB ceiling
-                        // rather than reading whatever the entry claims to be.
-                        coverImage = readCappedBytes(zipInput, maxSingleImageBytes) ?: coverImage
-                        coverName = entry.name
-                        entry = zipInput.nextEntry
-                    } else if (lowerName.endsWith(".opf")) {
-                        val opfContent = readCappedText(zipInput, maxMetadataBytes)
-                        val coverMeta = opfContent?.let {
-                            Regex("item[^>]*href=\"([^\"]+cover[^\"]*\\.(jpg|png|jpeg))\"", RegexOption.IGNORE_CASE)
-                                .find(it)
-                        }
-                        if (coverMeta != null) {
-                            val coverPath = coverMeta.groupValues[1]
-                            java.util.zip.ZipFile(tempFile).use { zip ->
-                                val coverEntry = zip.getEntry(coverPath)
-                                if (coverEntry != null) {
-                                    zip.getInputStream(coverEntry).use { stream ->
-                                        readCappedBytes(stream, maxSingleImageBytes)?.let { coverImage = it }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    entry = zipInput.nextEntry
-                }
-
-                coverImage?.let { saveCoverImage(it, bookTitle) }
-            }
-        } catch (e: Exception) {
-            null
-        } finally {
             tempFile.delete()
         }
     }
@@ -513,8 +700,11 @@ class BookParser @Inject constructor(
 
     private fun htmlToFormattedText(
         element: Element,
-        imageHrefs: Map<String, String>
+        resolveImage: (String) -> String?,
+        baseDir: String = "",
+        depth: Int = 0
     ): String {
+        if (depth > maxHtmlNestingDepth) return ""
         val sb = StringBuilder()
         for (node in element.childNodes()) {
             when (node) {
@@ -524,50 +714,57 @@ class BookParser @Inject constructor(
                 }
                 is Element -> {
                     val tag = node.tagName()
+                    fun recurse(child: Element) = htmlToFormattedText(child, resolveImage, baseDir, depth + 1)
                     when {
                         tag == "br" -> sb.appendLine()
                         tag.startsWith("h") && tag.length == 2 && tag[1] in '1'..'6' -> {
                             sb.appendLine()
                             sb.append("## ")
-                            sb.append(htmlToFormattedText(node, imageHrefs))
+                            sb.append(recurse(node))
                             sb.appendLine()
                         }
                         tag == "b" || tag == "strong" -> {
                             sb.append("**")
-                            sb.append(htmlToFormattedText(node, imageHrefs))
+                            sb.append(recurse(node))
                             sb.append("**")
                         }
                         tag == "i" || tag == "em" -> {
                             sb.append("*")
-                            sb.append(htmlToFormattedText(node, imageHrefs))
+                            sb.append(recurse(node))
                             sb.append("*")
                         }
-                        tag == "img" -> {
-                            val src = node.attr("src")
-                            val savedPath = imageHrefs[src]
+                        tag == "img" || tag == "image" -> {
+                            val src = if (tag == "img") {
+                                node.attr("src")
+                            } else {
+                                node.attr("href").ifBlank { node.attr("xlink:href") }.ifBlank {
+                                    node.attributes().firstOrNull { it.key.endsWith("href", ignoreCase = true) }?.value.orEmpty()
+                                }
+                            }
+                            val savedPath = resolveEpubPath(baseDir, src)?.let(resolveImage)
                             if (savedPath != null) {
-                                sb.appendLine()
-                                sb.append("[IMG:$savedPath]")
-                                sb.appendLine()
+                                // Blank lines on both sides keep inline images as standalone
+                                // paragraphs/blocks in both scroll and paged rendering.
+                                sb.append("\n\n[IMG:$savedPath]\n\n")
                             }
                         }
                         tag == "p" || tag == "div" -> {
-                            val inner = htmlToFormattedText(node, imageHrefs).trim()
+                            val inner = recurse(node).trim()
                             if (inner.isNotBlank()) {
                                 sb.appendLine(inner)
                                 sb.appendLine()
                             }
                         }
                         tag == "span" || tag == "a" || tag == "li" -> {
-                            sb.append(htmlToFormattedText(node, imageHrefs))
+                            sb.append(recurse(node))
                         }
                         tag == "ul" || tag == "ol" -> {
                             sb.appendLine()
-                            sb.append(htmlToFormattedText(node, imageHrefs))
+                            sb.append(recurse(node))
                             sb.appendLine()
                         }
                         else -> {
-                            sb.append(htmlToFormattedText(node, imageHrefs))
+                            sb.append(recurse(node))
                         }
                     }
                 }
@@ -653,7 +850,9 @@ class BookParser @Inject constructor(
                 coversDir.mkdirs()
             }
 
-            val fileName = bookTitle.replace(Regex("[^a-zA-Z0-9]"), "_") + ".jpg"
+            // Unique names: non-ASCII titles all collapsed to underscores and overwrote each other.
+            val safeTitle = bookTitle.replace(Regex("[^a-zA-Z0-9]"), "_").take(40).trim('_').ifBlank { "cover" }
+            val fileName = "${safeTitle}_${UUID.randomUUID()}.jpg"
             val file = File(coversDir, fileName)
 
             FileOutputStream(file).use { fos ->
@@ -994,7 +1193,7 @@ class BookParser @Inject constructor(
                 val fallbackTitle = fileName.substringBeforeLast('.')
                 val document = Jsoup.parse(book.html)
                 document.select("script, style").remove()
-                val text = htmlToFormattedText(document.body(), emptyMap()).trim()
+                val text = htmlToFormattedText(document.body(), { null }).trim()
 
                 val chapters = mutableListOf<Chapter>()
                 appendChunkedChapter(

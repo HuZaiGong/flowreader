@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
@@ -130,8 +131,15 @@ fun PagedReader(
         // navigation bar.
         val titleGapPx = with(density) { FlowSpacing.xl.toPx() }.roundToInt()
         val headingGapPx = with(density) { (FlowSpacing.sm + FlowSpacing.md).toPx() }.roundToInt()
+        val imageHeightPx = minOf(
+            with(density) { 240.dp.toPx() }.roundToInt(),
+            (pageHeightPx - gapPx).coerceAtLeast(1)
+        )
+        val imageBlockHeightPx = imageHeightPx + gapPx
+        val imageHeight = with(density) { imageHeightPx.toDp() }
 
-        fun measureBlock(text: String, indent: Boolean, isTitle: Boolean): Int {
+        fun measureBlock(text: String, indent: Boolean, isTitle: Boolean, isImage: Boolean): Int {
+            if (isImage) return imageBlockHeightPx
             val display = buildParagraphContent(text, 0, emptyList(), indent && !isTitle).annotatedString
             val style = when {
                 isTitle -> titleStyle
@@ -159,6 +167,7 @@ fun PagedReader(
             gapPx,
             titleGapPx,
             headingGapPx,
+            imageBlockHeightPx,
             textMeasurer
         ) {
             ChapterPaginator(::measureBlock)
@@ -173,7 +182,9 @@ fun PagedReader(
                     val start = cumulative + paragraph.indexOf(trimmed)
                     if (trimmed.isNotBlank()) {
                         when {
-                            trimmed.startsWith("[IMG:") && trimmed.endsWith("]") -> add(Block(trimmed, start, paragraph = false))
+                            trimmed.startsWith("[IMG:") && trimmed.endsWith("]") -> {
+                                add(Block(trimmed, start, paragraph = false, isImage = true))
+                            }
                             trimmed.startsWith("## ") -> add(Block(trimmed, start, isHeading = true, indent = false))
                             else -> add(Block(trimmed, start, indent = indentEnabled))
                         }
@@ -336,6 +347,7 @@ fun PagedReader(
                         headingStyle = headingStyle,
                         contentWidth = contentWidth,
                         gap = gap,
+                        imageHeight = imageHeight,
                         palette = palette,
                         annotations = annotations,
                         onHighlightSelection = onHighlightSelection,
@@ -362,6 +374,7 @@ private fun PageContent(
     headingStyle: TextStyle,
     contentWidth: androidx.compose.ui.unit.Dp,
     gap: androidx.compose.ui.unit.Dp,
+    imageHeight: androidx.compose.ui.unit.Dp,
     palette: ReaderPalette,
     annotations: List<Annotation>,
     onHighlightSelection: (String, Int, Int) -> Unit,
@@ -386,6 +399,14 @@ private fun PageContent(
                         text = fragment.text.removePrefix("## "),
                         style = headingStyle,
                         modifier = Modifier.padding(top = FlowSpacing.sm, bottom = FlowSpacing.md)
+                    )
+                } else if (fragment.isImage) {
+                    ReaderImage(
+                        path = fragment.text.removePrefix("[IMG:").removeSuffix("]"),
+                        tint = palette.text,
+                        modifier = Modifier
+                            .padding(bottom = gap)
+                            .height(imageHeight)
                     )
                 } else {
                     val fragmentEnd = fragment.paragraphStart + fragment.text.length

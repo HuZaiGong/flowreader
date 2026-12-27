@@ -4,6 +4,21 @@
 
 ---
 
+## [未发布]
+
+### 修复
+
+- **EPUB 内嵌图片不显示**：修复三处叠加问题。其一，图片清单路径未相对 OPF 目录解析、章节 `<img>`/SVG 路径未相对 XHTML 目录解析，且未处理百分号编码、`..` 规范化与大小写差异，导致常见的 `OEBPS/Text/chapter.xhtml` 引用 `../images/foo.jpg` 无法命中已提取文件。现统一经 `resolveEpubPath()` 解析并拒绝越出归档根的路径，同时支持大小写不敏感回退与 SVG `<image>` 引用。其二，提取图片原存于可被系统驱逐的 `cacheDir` 且文件名由原始 href 拼接，易冲突丢失；现持久化至 `filesDir/epub_images/`，使用顺序安全文件名，失败解析清理目录。其三，`PAGED` 模式将 `[IMG:...]` 当普通文字渲染；现分页器以 `Block.isImage` 原子块处理图片并以共享 `ReaderImage` 按有界高度绘制，行内图片前后补空行以成为独立块。
+- **EPUB 封面提取**：封面改在 `parseEpubStream` 内提取，依次识别 EPUB3 `properties="cover-image"`、EPUB2 `<meta name="cover">`、manifest 与归档文件名回退，移除二次整包复制的 `extractEpubCover`；进度解析路径同样获得封面。`saveCoverImage` 改为唯一文件名，避免非 ASCII 或同名书籍相互覆盖。
+- **EPUB 解析资源上限加固**：新增图片总数 1,000 与总计 256MB、章节文本总计 128MB、章节数 20,000、归档条目数 50,000 上限；超限/读取失败的图片计入预算，所有 zip 条目流以 `use` 关闭；HTML 格式化增加嵌套深度上限，防止深层嵌套递归溢出。
+
+### 测试与文档
+
+- `BookParserTest` 新增 EPUB 路径解析、百分号编码与行内/SVG 图片提取、持久化路径、EPUB2/EPUB3 封面、失败清理及越界拒绝回归测试；`ChapterPaginatorTest` 新增图片块不拆分与共享页测试。
+- 同步更新 `AGENTS.md`、`AGENTS_CN.md`、`CLAUDE.md` 与 `CLAUDE_CN.md`。
+
+---
+
 ## [v56.8] - 2026-12-20
 
 > 本版本修复真机上全文搜索完全失效的问题，补齐分页模式章节边界自动切换，新增阅读手势指南与应用使用指南，并同步更新全部文档与测试。

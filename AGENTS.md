@@ -2,7 +2,7 @@
 
 FlowReader 系离线优先之 Android 电子书阅读器：Jetpack Compose + Material 3、Clean Architecture + MVVM、Hilt 依赖注入、Room + FTS4。全部数据留存本机——无账号、无统计、无同步。支持 EPUB / TXT / PDF / Markdown / FB2 / MOBI / JPG-PNG-WebP / ZIP / CBZ（只读；DRM 一律拒收）。文档与用户可见文案为中文；代码、标识符与注释为英文。
 
-Gradle 模块：`:app`、`:core`、`:data`、`:domain`、`:feature:library`、`:feature:reader`。包名 `com.flowreader.app`，applicationId `com.flowreader.app`，minSdk 26，compile/target SDK 35，GPL-3.0。当前构建文件版本 `56.8`（versionCode 5680），与 `CHANGELOG.md` 最新条目 v56.8 对齐。
+Gradle 模块：`:app`、`:core`、`:data`、`:domain`、`:feature:library`、`:feature:reader`。包名 `com.flowreader.app`，applicationId `com.flowreader.app`，minSdk 26，compile/target SDK 35，GPL-3.0。当前构建文件版本 `56.8`（versionCode 5680），与 `CHANGELOG.md` 最新发布条目 v56.8 对齐。
 
 ## 一、常用指令
 
@@ -104,6 +104,7 @@ Gradle 模块：`:app`、`:core`、`:data`、`:domain`、`:feature:library`、`:
 - 点击分区、滑动、双击与长按由 `:core` 的 `ReaderBehavior` 依 `GestureSettings` 裁决；自动夜间模式为一分钟节拍器，不得改为组合时读取 `Calendar`。
 - **阅读器控制栏自动隐藏（issue #9）**：进入阅读器先短暂显示 3 秒，随后自动收起；正文开始滚动、翻页或切章时立即隐藏；点击屏幕中间（`TOGGLE_CONTROLS`）或 TalkBack 自定义操作可随时切换。章节列表、设置、搜索、书签、标注、分享对话框、溢出菜单或进度条拖动期间暂停计时，关闭或松手后重新计满 3 秒。逻辑位于 `ReaderScreen` 的 `ReaderControlsAutoHideEffect`，不得以默认 `showControls = false` 代替（新用户需先看到入口），由 `ReaderAutoHideTest` 把守。
 - **PAGED 模式章节边界自动续章（v56.8）**：点击末页右侧或滑过末页进入下一章，点击首页左侧或滑过首页回到上一章；判定抽为 `PagedChapterTransition.kt` 纯函数（`pagedForwardTurn()` / `pagedBackwardTurn()`，有单测）。边缘哨兵页仅在有相邻章节时存在；`PagedReader` 的 `currentPage` 观察必须忽略哨兵页（`contentPage !in pages.indices`），否则会将末页写回 `currentPosition` 并触发位置回滚效果，将分页器从哨兵页拉回，致滑动续章失效。首章首页与末章末页不得产生无效翻页。
+- **PAGED 图片块**：`PagedReader` 将 `[IMG:path]` 标为 `Block.isImage`；`ChapterPaginator` 度量回调含 `isImage`，图片块为原子块不得按字符拆分，高于页面时独占一页；`PagedReader` 以共享 `ReaderImage` 按有界高度渲染，绝不得将标记当普通文字显示。
 - **阅读器高频路径不得逐帧重组或写 `uiState`**：`ReaderContent` 不得在组合中读取 `scrollState.value`，须以 `snapshotFlow` 收集位移并用 `rememberUpdatedState` 持有回调；`ReaderControls` 的进度滑块/百分比须隔离在独立 `ReaderProgressPanel` 重组作用域；页面模式的章节比例来自 `ReaderViewModel.chapterFractionState`（`StateFlow`，普通字段无法驱动 `derivedStateOf`）。`ReaderViewModel.updatePosition()` 对快速滚动仅按 250ms 节拍发布 `currentPosition`，速度预测按 1.5s 更新，不得恢复逐帧 `_uiState` 写入。
 - 滚动位置按章记于 `ReaderViewModel.chapterPositions`；`ReaderScreen` 的滚动恢复须与 `uiState.currentPosition` 对齐。
 - `FullTextSearch` 注入 `ReaderViewModel` 仅用于书内查询；打开书籍（非漫画）后由 `SearchRepository.indexBook(bookId)` 确保该书籍已索引，不得在阅读器内自行 delete/index。`SearchDialog` 与 `ReaderViewModel.searchInBook()` 共用 `CjkTokenizer.isSearchableQuery()` 闸门，命中以 `matchStart` / `matchLength` 高亮显示，偏移为 -1 时按原文渲染；跳转至匹配章节。
@@ -123,7 +124,7 @@ Gradle 模块：`:app`、`:core`、`:data`、`:domain`、`:feature:library`、`:
 - `WheelViewModel.spin()` 是普通函数，自行启动协程；不得在 `LaunchedEffect` 中把它当挂起函数调用。转盘动画以 `System.nanoTime()` 加 `delay(16L)` 依流逝时间推进——须保留此时间基准动画，不得改为定步循环。`WheelScreen` 以 `derivedStateOf` 隔离 `error`/`result`，`WheelSpinner` 通过 `rotationProvider` 在 `graphicsLayer` 绘制阶段读取旋转角，使 60 FPS 的 `rotationAngle` 更新不会重组转盘界面或无关 UI。
 - 书库筛选（分类 chips + 查询 + 排序）归于 `LibraryViewModel`；`selectedCategoryId` 必须反映于 `LibraryUiState`。批量操作每个动作发一条 SQL，经 `sealed LibraryMessage` 回报。
 - 全局搜索由独立 `SearchScreen` / `SearchViewModel` 驱动：进入时调用 `SearchRepository.requestIndexMaintenance()`，防抖后分别查 `searchBooks()` 与 `searchChapters()`，分页加载章节命中；界面显示索引进度与结果不完整提示，并在索引完成时自动重跑当前查询。结果必须包含来源书名，命中高亮由 `matchStart` / `matchLength` 经 `AnnotatedString` 渲染。书库不再内嵌全局搜索。
-- `BookParser` 读取上限：单章 EPUB 16MB、单张内嵌图 24MB、整本 TXT/MD/FB2/MOBI 文件 128MB；超限条目跳过或明确报错。
+- `BookParser` 读取上限：单章 EPUB 16MB、单张内嵌图 24MB、整本 TXT/MD/FB2/MOBI 文件 128MB；EPUB 另限图片总计 256MB、1,000 张、章节文本总计 128MB、20,000 章、50,000 个归档条目；超限条目跳过或明确报错。EPUB 清单与章节图片路径须经 `resolveEpubPath()` 相对 OPF/XHTML 目录解析（百分号解码、路径规范化、拒绝越出归档根、支持大小写不敏感回退）；提取图片持久化于 `filesDir/epub_images/` 而非 `cacheDir`，失败解析须清理；封面在 `parseEpubStream` 内提取（EPUB3 `cover-image`、EPUB2 `<meta name="cover">`、manifest 与文件名回退）。`[IMG:path]` 标记须以空行与其他块分隔。
 - `ZipImporter` / `ZipImportRules`（定义于 `ZipImporter.kt`）把守 ZIP/CBZ 导入：拒收绝对路径与 `..`（zip-slip），跳过 `__MACOSX` 与隐藏条目，限制条目数与单条大小，只放行解析器支持的扩展名。漫画 ZIP 作为单本漫画导入（文件名自然排序，首图为封面）；普通书籍 ZIP 批量导入。
 - 启动：已接入 `androidx.profileinstaller`，`app/src/main/baseline-prof.txt` 载有手写冷启动配置（类级规则抗重命名，方法规则钉住热路径）；启动路径类改名时须同步维护配置规则。
 - **窗口内边距契约唯一位于 `ui/Navigation.kt` 的 `FlowShellScaffold`**（v56.4.2，issue #6）。应用把逐屏 `Scaffold` + `TopAppBar` 嵌套于外壳 `Scaffold` 之内，两者读取同一 `WindowInsets`。`Modifier.padding(paddingValues)` *应用*内边距却不*消费*之，故外壳原先放任每屏二次应用状态栏内边距——每个标题上方多出一条状态栏高度空白带（24 + 24 + 64 = 112dp 而非 88dp），底部亦重复计算。故外壳设置 `contentWindowInsets = WindowInsets(0, 0, 0, 0)` **并**加 `.consumeWindowInsets(paddingValues)`：顶部给零，使各屏 `TopAppBar` 只应用一次状态栏并绘制于其下（这正是 `enableEdgeToEdge()` 与 `themes.xml` 透明栏之本意）；底部则予消费，因外壳底部 padding 即实测 `NavigationBar` 高度，其中已含导航栏内边距。不得在此基础上再为单屏叠加 inset padding，也不得在此恢复默认 `contentWindowInsets`。由 `ShellWindowInsetsTest` 把守。

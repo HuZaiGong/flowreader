@@ -5,7 +5,7 @@
 
 离线优先的 Android 电子书阅读器：Jetpack Compose + Material 3、Clean Architecture + MVVM、Hilt DI、Room + FTS4。所有数据留在设备上——无账号、无统计、无同步。支持 EPUB / TXT / PDF / Markdown / FB2 / MOBI / JPG-PNG-WebP / ZIP / CBZ（只读；DRM 一律拒绝）。文档与用户可见字符串用中文，代码、标识符与注释用英文。
 
-Gradle 模块：`:app`、`:core`、`:data`、`:domain`、`:feature:library`、`:feature:reader`。包名 `com.flowreader.app`，applicationId `com.flowreader.app`，minSdk 26，compile/target SDK 35，GPL-3.0。当前构建文件版本 `56.8`（versionCode 5680），与 `CHANGELOG.md` 最新条目 v56.8 一致。
+Gradle 模块：`:app`、`:core`、`:data`、`:domain`、`:feature:library`、`:feature:reader`。包名 `com.flowreader.app`，applicationId `com.flowreader.app`，minSdk 26，compile/target SDK 35，GPL-3.0。当前构建文件版本 `56.8`（versionCode 5680），与 `CHANGELOG.md` 最新发布条目 v56.8 一致。
 
 ## 命令
 
@@ -96,6 +96,7 @@ Gradle 模块：`:app`、`:core`、`:data`、`:domain`、`:feature:library`、`:
 ## 阅读器注意事项
 
 - **PAGED 模式章节边界自动续章（v56.8）**：点击末页右侧或滑过末页进入下一章，点击首页左侧或滑过首页回到上一章；判定抽为 `PagedChapterTransition.kt` 纯函数（`pagedForwardTurn()` / `pagedBackwardTurn()`，有单测）。边缘哨兵页仅在有相邻章节时存在；`PagedReader` 的 `currentPage` 观察必须忽略哨兵页（`contentPage !in pages.indices`），否则会把末页写回 `currentPosition` 并触发位置回滚效果，将分页器从哨兵页拉回，致滑动续章失效。首章首页与末章末页不产生无效翻页。
+- **PAGED 图片块**：`PagedReader` 将 `[IMG:path]` 标为 `Block.isImage`；`ChapterPaginator` 度量回调含 `isImage`，图片块为原子块不得按字符拆分，高于页面时独占一页；`PagedReader` 以共享 `ReaderImage` 按有界高度渲染，绝不得将标记当普通文字显示。
 - `ReaderViewModel` 从 `SavedStateHandle` 读 `bookId` 和可选的 `chapterIndex`；碰数据库之前先校验 `bookId > 0`。进度计算在 `ReaderProgressEngine`（feature:reader），会话计时与 EMA 速度在 `ReaderSessionTracker`（时钟可注入），TTS 的「从某位置朗读」在 `ReaderTtsCoordinator`（`app/ui/screens/reader/`）。
 - `goToChapter()` 必须先加载章节正文，再设置 `currentChapter`；设置一个只有元数据的章节会让阅读器一片空白。
 - 进度保存在 `debouncedSaveProgress()` 里防抖 3 秒。统计每 30 秒保存一次，切章时保存，`onCleared()` 里也保存——自 v56.3 起 `onCleared()` 的保存跑在一个独立的 IO scope 上（不是 `viewModelScope`，那个已经被取消了）。页数来自真实的章节字符增量；未读完一页的字符会跨滚动更新累计；暂停超过 5 分钟就切成新会话。
@@ -126,7 +127,7 @@ Gradle 模块：`:app`、`:core`、`:data`、`:domain`、`:feature:library`、`:
 - `WheelViewModel.spin()` 是普通函数，内部自己启动协程；不要把它当挂起函数从 `LaunchedEffect` 里调。转盘动画用 `System.nanoTime()` 加 `delay(16L)`——保持基于实际流逝时间的动画，不要改成固定步长循环。`WheelScreen` 用 `derivedStateOf` 把 `error`/`result` 隔离开，`WheelSpinner` 通过 `rotationProvider` 在 `graphicsLayer` 绘制阶段读取旋转角，好让 60 FPS 的 `rotationAngle` 更新不会重组转盘界面或无关 UI。
 - 书架筛选（分类标签 + 查询 + 排序）在 `LibraryViewModel` 里；保持 `selectedCategoryId` 反映在 `LibraryUiState` 中。批量操作每个动作发一条 SQL，通过密封类 `LibraryMessage` 回报结果。
 - 全局搜索由独立 `SearchScreen` / `SearchViewModel` 驱动：进入时调用 `SearchRepository.requestIndexMaintenance()`，防抖后分别查 `searchBooks()` 与 `searchChapters()`，分页加载章节命中；界面显示索引进度与结果不完整提示，并在索引完成时自动重跑当前查询。结果必须包含来源书名，命中高亮由 `matchStart` / `matchLength` 经 `AnnotatedString` 渲染。书架不再内嵌全局搜索。
-- `BookParser` 的读取上限：单章 EPUB 16MB、单张内嵌图 24MB、整本 TXT/MD/FB2/MOBI 文件 128MB；超限条目跳过或明确报错。
+- `BookParser` 的读取上限：单章 EPUB 16MB、单张内嵌图 24MB、整本 TXT/MD/FB2/MOBI 文件 128MB；EPUB 另限图片总计 256MB、1,000 张、章节文本总计 128MB、20,000 章、50,000 个归档条目；超限条目跳过或明确报错。EPUB 清单与章节图片路径须经 `resolveEpubPath()` 相对 OPF/XHTML 目录解析（百分号解码、路径规范化、拒绝越出归档根、支持大小写不敏感回退）；提取图片持久化于 `filesDir/epub_images/` 而非 `cacheDir`，失败解析须清理；封面在 `parseEpubStream` 内提取（EPUB3 `cover-image`、EPUB2 `<meta name="cover">`、manifest 与文件名回退）。`[IMG:path]` 标记须以空行与其他块分隔。
 - `ZipImporter` / `ZipImportRules`（都定义在 `ZipImporter.kt`）守着 ZIP/CBZ 导入：拒绝绝对路径与 `..`（zip-slip），跳过 `__MACOSX` 与隐藏条目，限制条目数与单条大小，只放行解析器支持的扩展名。漫画 ZIP 作为一本漫画导入（按文件名自然序，第一张图作封面）；普通书籍 ZIP 走批量导入。
 - 启动：`androidx.profileinstaller` 已接好，`app/src/main/baseline-prof.txt` 携带手写的冷启动 profile（类级规则对重命名鲁棒，方法规则钉住热路径）；启动路径上的类改名时，记得同步 profile 规则。
 - **窗口 inset 的契约只在一个地方：`ui/Navigation.kt` 的 `FlowShellScaffold`**（v56.4.2，issue #6）。应用在外壳 `Scaffold` 内部又嵌了逐页面的 `Scaffold` + `TopAppBar`，两层读的是同一份 `WindowInsets`。`Modifier.padding(paddingValues)` 只*应用*inset 而不*消费*它，所以最初的外壳等于放任每个页面把状态栏 inset 又加了一遍——标题上方多出一条状态栏高度的空白（24 + 24 + 64 = 112dp，本该 88dp），底部同样翻倍。因此外壳既设 `contentWindowInsets = WindowInsets(0, 0, 0, 0)` **又**加 `.consumeWindowInsets(paddingValues)`：顶部归零，让每个页面的 `TopAppBar` 只应用一次状态栏并画到它下面去（这本来就是 `enableEdgeToEdge()` + `themes.xml` 里透明状态栏想要的效果）；底部则要消费，因为外壳的底部内边距是实测的 `NavigationBar` 高度，那里面已经含了导航栏 inset。不要在此之上再给单个页面加 inset 内边距，也不要把这里的 `contentWindowInsets` 恢复成默认值。由 `ShellWindowInsetsTest` 守着。

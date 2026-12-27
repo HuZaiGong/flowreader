@@ -419,14 +419,14 @@ private fun DrawScope.drawHandle(center: Offset, color: Color, radius: Float) {
 }
 
 @Composable
-private fun ReaderImage(path: String, tint: Color) {
+internal fun ReaderImage(path: String, tint: Color, modifier: Modifier = Modifier) {
     val file = remember(path) { File(path) }
     val exists = remember(path) { file.isFile }
     if (exists) {
         AsyncImage(
             model = file,
             contentDescription = stringResource(R.string.reader_illustration),
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxWidth()
                 .padding(vertical = FlowSpacing.sm)
                 .clip(RoundedCornerShape(FlowSpacing.xs)),
@@ -434,7 +434,7 @@ private fun ReaderImage(path: String, tint: Color) {
         )
     } else {
         Box(
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxWidth()
                 .height(120.dp)
                 .padding(vertical = FlowSpacing.sm),
