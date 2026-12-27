@@ -3,15 +3,15 @@ package com.flowreader.feature.reader
 /**
  * Greedy text pagination for the `PAGED` page-turn mode.
  *
- * A chapter is split into blocks (title / paragraph / heading) and every block is measured
- * through an injected [measureHeight] callback so the algorithm stays pure Kotlin and JVM
+ * A chapter is split into blocks (title / paragraph / heading / illustration) and every block is
+ * measured through an injected [measureHeight] callback so the algorithm stays pure Kotlin and JVM
  * testable; the composable side implements the callback with a real `TextMeasurer`.
  *
  * A block that does not fit the remaining page height is split on raw character boundaries —
  * the fragment keeps its absolute chapter offset, so highlights and bookmarks computed against
  * one fragment map back to the same raw text regardless of how the chapter was paged.
  */
-class ChapterPaginator(private val measureHeight: (text: String, indent: Boolean, isTitle: Boolean) -> Int) {
+class ChapterPaginator(private val measureHeight: (text: String, indent: Boolean, isTitle: Boolean, isImage: Boolean) -> Int) {
 
     /** A renderable chunk of a block. [paragraphStart] is the absolute chapter offset. */
     data class Fragment(
@@ -19,7 +19,8 @@ class ChapterPaginator(private val measureHeight: (text: String, indent: Boolean
         val paragraphStart: Int,
         val indent: Boolean,
         val isTitle: Boolean,
-        val isHeading: Boolean
+        val isHeading: Boolean,
+        val isImage: Boolean = false
     )
 
     /**
@@ -49,25 +50,33 @@ class ChapterPaginator(private val measureHeight: (text: String, indent: Boolean
 
             while (text.isNotEmpty()) {
                 val indent = firstFragment && block.paragraph && block.indent
-                val measured = measureHeight(text, indent, block.isTitle)
+                val measured = measureHeight(text, indent, block.isTitle, block.isImage)
                 val needed = measured + if (current.isEmpty()) 0 else gapPx
 
                 if (needed <= remainingHeight) {
-                    current.add(Fragment(text, offset, indent, block.isTitle, block.isHeading))
+                    current.add(Fragment(text, offset, indent, block.isTitle, block.isHeading, block.isImage))
                     remainingHeight -= needed
                     text = ""
                 } else if (current.isEmpty()) {
-                    // Block is taller than a whole page: split it and let the overflow flow.
-                    val split = findSplit(text, indent, block.isTitle, remainingHeight)
-                    if (split <= 0) {
-                        current.add(Fragment(text, offset, indent, block.isTitle, block.isHeading))
+                    // Images are atomic: never character-split an illustration into duplicate
+                    // fragments. A block taller than the page still gets its own page.
+                    if (block.isImage) {
+                        current.add(Fragment(text, offset, indent, block.isTitle, block.isHeading, isImage = true))
                         text = ""
-                    } else {
-                        current.add(Fragment(text.substring(0, split), offset, indent, block.isTitle, block.isHeading))
-                        offset += split
-                        text = text.substring(split)
-                        firstFragment = false
                         flushPage()
+                    } else {
+                        // Block is taller than a whole page: split it and let the overflow flow.
+                        val split = findSplit(text, indent, block.isTitle, remainingHeight)
+                        if (split <= 0) {
+                            current.add(Fragment(text, offset, indent, block.isTitle, block.isHeading))
+                            text = ""
+                        } else {
+                            current.add(Fragment(text.substring(0, split), offset, indent, block.isTitle, block.isHeading))
+                            offset += split
+                            text = text.substring(split)
+                            firstFragment = false
+                            flushPage()
+                        }
                     }
                 } else {
                     flushPage()
@@ -91,7 +100,7 @@ class ChapterPaginator(private val measureHeight: (text: String, indent: Boolean
         var best = 0
         while (low <= high) {
             val mid = (low + high) / 2
-            if (measureHeight(text.substring(0, mid), indent, isTitle) <= availableHeight) {
+            if (measureHeight(text.substring(0, mid), indent, isTitle, false) <= availableHeight) {
                 best = mid
                 low = mid + 1
             } else {
@@ -102,12 +111,13 @@ class ChapterPaginator(private val measureHeight: (text: String, indent: Boolean
     }
 }
 
-/** A raw chapter block: the optional title, a paragraph or a markdown heading. */
+/** A raw chapter block: the optional title, a paragraph, a markdown heading or an illustration. */
 data class Block(
     val text: String,
     val offset: Int,
     val isTitle: Boolean = false,
     val isHeading: Boolean = false,
     val paragraph: Boolean = true,
-    val indent: Boolean = false
+    val indent: Boolean = false,
+    val isImage: Boolean = false
 )

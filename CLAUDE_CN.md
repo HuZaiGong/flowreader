@@ -109,6 +109,7 @@ FlowReader（心流阅读）是离线优先的 Android 电子书阅读器：Jetp
 
 - **阅读器控制栏自动隐藏（issue #9）**：进入阅读器先短暂显示 3 秒，随后自动收起；正文开始滚动、翻页或切章时立即隐藏；点击屏幕中间（`TOGGLE_CONTROLS`）或 TalkBack 自定义操作可随时切换。章节列表、设置、搜索、书签、标注、分享对话框、溢出菜单或进度条拖动期间暂停计时，关闭或松手后重新计满 3 秒。逻辑位于 `ReaderScreen` 的 `ReaderControlsAutoHideEffect`，由 `ReaderAutoHideTest` 把守；不得以默认 `showControls = false` 代替。
 - **PAGED 模式章节边界自动续章（v56.8）**：点击末页右侧或滑过末页进入下一章，点击首页左侧或滑过首页回到上一章；判定为纯函数并有单测的 `PagedChapterTransition.kt`（`pagedForwardTurn()` / `pagedBackwardTurn()`）。`PagedReader` 仅在该侧确有相邻章节时添加边缘哨兵页；`currentPage` 观察**必须忽略哨兵页**（`contentPage !in pages.indices`），否则会把边界页码写回 `currentPosition` 并触发位置回滚效果，在分页器停稳前将其从哨兵页拉回。
+- **PAGED 图片块**：`PagedReader` 将 `[IMG:path]` 标为 `Block.isImage`；`ChapterPaginator` 度量回调含 `isImage`，图片块为原子块不得按字符拆分，高于页面时独占一页；`PagedReader` 以共享 `ReaderImage` 按有界高度渲染，绝不得将标记当普通文字显示。
 - **阅读器高频路径不得逐帧重组或写 `uiState`**：`ReaderContent` 以 `snapshotFlow` 收集 `scrollState.value`（绝不在组合中读取）；进度滑块隔离在独立 `ReaderProgressPanel` 重组作用域；页面模式的章节比例来自 `ReaderViewModel.chapterFractionState`（`StateFlow`，普通字段无法驱动 `derivedStateOf`）；`updatePosition()` 按 250ms UI 节拍发布 `currentPosition`，速度预测每 1.5 秒刷新。
 - **阅读手势指南与应用使用指南（v56.8）**：`GestureGuideDialog`（阅读器溢出菜单与“设置 → 阅读偏好”）按当前 `GestureSettings` 展示手势；动作名称须经 `gestureActionLabel()` 本地化，不得使用冻结的中文字面量 `GestureAction.displayName`；指南打开时暂停控制栏自动隐藏。`UsageGuideDialog` 由 `LibraryViewModel` 通过 `onboarding_completed` 标记在首次启动展示一次（关闭即写入），可从书架溢出菜单与“设置 → 帮助”重新打开。
 - `WheelViewModel.spin()` 是普通函数，内部自己启动协程；不要把它当挂起函数从 `LaunchedEffect` 里调。转盘动画用 `System.nanoTime()` 加 `delay(16L)`——保持基于实际流逝时间的动画，不要改成固定步长循环。`WheelScreen` 用 `derivedStateOf` 把 `error`/`result` 隔离开，`WheelSpinner` 通过 `rotationProvider` 在 `graphicsLayer` 中读取旋转角，好让 60 FPS 的 `rotationAngle` 更新不会重组无关 UI。
@@ -119,7 +120,7 @@ FlowReader（心流阅读）是离线优先的 Android 电子书阅读器：Jetp
 完整清单在 `AGENTS_CN.md` 的「安全考量」一节，这里只列最容易被改坏的几条：
 
 - **外部传入的文件名是攻击者可控输入。** 一律过 `ImportFileName.sanitize()` + `resolveWithin()`，且**只由调用方解析一次**（重复查询 `ContentResolver` 会引入 TOCTOU）。注意 `sanitize()` 刻意保留 Unicode，而 `BookParser.sanitizeFileName()` 是纯 ASCII 的、只给漫画目录名用——拿去处理书名会把 `三体.epub` 变成 `_.epub`。
-- **读取攻击者提供的字节一律走上限**：`copyCapped`（超限 -1）/ `readCappedBytes` / `readCappedText`（超限 null）。裸 `copyTo()`/`readText()` 就是 bug。上限：整包 256MB、整文档 128MB、单图 24MB、EPUB 单章 16MB、EPUB 结构性元数据 4MB。`copyCapped` 按契约不删残留文件，由各调用方删。
+- **读取攻击者提供的字节一律走上限**：`copyCapped`（超限 -1）/ `readCappedBytes` / `readCappedText`（超限 null）。裸 `copyTo()`/`readText()` 就是 bug。上限：整包 256MB、整文档 128MB、单图 24MB、EPUB 单章 16MB、EPUB 结构性元数据 4MB；EPUB 另限图片总计 256MB / 1,000 张、章节文本总计 128MB / 20,000 章、归档条目 50,000。`copyCapped` 按契约不删残留文件，由各调用方删。
 - **局域网边界要在每个发起请求的调用点各自落实**，不能指望 OPDS 客户端代劳：全应用只有一项 `INTERNET` 权限，它是为局域网存在的。`LanTransferClient` 曾只校验 `http://` 前缀，于是一个公网链接就能把 200MB 内容拉下来交给会整体覆盖书库的备份导入器。
 - **导出的 ContentProvider 自 v56.6.2 起有权限门禁**：`READ_LIBRARY`（`dangerous`）+ `WRITE_LIBRARY`（`signature`）。这道检查在 Android 框架侧执行，单测覆盖不到，manifest 属性本身就是执行点；那 4 条文案必须 9 种语言齐全，因为会出现在系统授权对话框里。
 - **判断「密钥是否已提交」要看 `git ls-files -v` 和全历史扫描，不能读工作区文件**——根目录 `providers.yaml` 被标了 `skip-worktree`，工作区内容与 HEAD 不同而 `git status` 永远干净。另一条推论：论证「某个值不是密钥」不需要引用那个值。

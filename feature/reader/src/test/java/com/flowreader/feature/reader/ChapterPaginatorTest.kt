@@ -6,13 +6,13 @@ import org.junit.Test
 
 class ChapterPaginatorTest {
 
-    /** Fake measurement: height = text.length * 10px (titles count 2x). */
-    private fun paginator() = ChapterPaginator { text, _, isTitle ->
-        text.length * 10 * (if (isTitle) 2 else 1)
+    /** Fake measurement: height = text.length * 10px (titles count 2x); images are fixed 50px. */
+    private fun paginator() = ChapterPaginator { text, _, isTitle, isImage ->
+        if (isImage) 50 else text.length * 10 * (if (isTitle) 2 else 1)
     }
 
-    private fun block(text: String, offset: Int = 0, title: Boolean = false, indent: Boolean = false) =
-        Block(text = text, offset = offset, isTitle = title, indent = indent)
+    private fun block(text: String, offset: Int = 0, title: Boolean = false, indent: Boolean = false, image: Boolean = false) =
+        Block(text = text, offset = offset, isTitle = title, indent = indent, isImage = image)
 
     @Test
     fun shortParagraphsShareOnePage() {
@@ -96,6 +96,39 @@ class ChapterPaginatorTest {
     @Test
     fun zeroPageHeightProducesNoPages() {
         assertTrue(paginator().paginate(listOf(block("abc")), 0, 0).isEmpty())
+    }
+
+    @Test
+    fun imageBlocksKeepTheirFlagAndShareAPageWithText() {
+        val pages = paginator().paginate(
+            blocks = listOf(
+                block("[IMG:/data/a.jpg]", image = true),
+                block("text", offset = 20)
+            ),
+            pageHeightPx = 100,
+            gapPx = 0
+        )
+        assertEquals(1, pages.size)
+        assertTrue(pages[0][0].isImage)
+        assertEquals("[IMG:/data/a.jpg]", pages[0][0].text)
+        assertEquals(false, pages[0][1].isImage)
+    }
+
+    @Test
+    fun imageTallerThanThePageIsNeverSplit() {
+        val tallImagePaginator = ChapterPaginator { text, _, _, isImage ->
+            if (isImage) 200 else text.length * 10
+        }
+        val pages = tallImagePaginator.paginate(
+            blocks = listOf(block("[IMG:/data/tall.jpg]", image = true), block("after", offset = 30)),
+            pageHeightPx = 100,
+            gapPx = 0
+        )
+        assertEquals(2, pages.size)
+        assertEquals(1, pages[0].size)
+        assertTrue(pages[0][0].isImage)
+        assertEquals("[IMG:/data/tall.jpg]", pages[0][0].text)
+        assertEquals("after", pages[1][0].text)
     }
 
     @Test
